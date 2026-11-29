@@ -1,7 +1,7 @@
 ---
 status: active
-last-verified: 2026-11-10
-verified-by: 主任裁决 A（ADR-0005）：定位独立只读分析服务/参考实现，core 指标实现不迁移；此前 H6（R2 owner 落本仓（§9.7 R2 + §5 依赖方向）；`service` 服务间角色入策略表，ADR-0004）
+last-verified: 2026-11-30
+verified-by: 2026-11-30 文档复核（新增 v2 目标指针 / 目标增量节与本次治理修复；仅文档复核，未重验代码现状）；此前：主任裁决 A（ADR-0005）：定位独立只读分析服务/参考实现，core 指标实现不迁移；此前 H6（R2 owner 落本仓（§9.7 R2 + §5 依赖方向）；`service` 服务间角色入策略表，ADR-0004）
 ---
 
 # 架构 — tellurion-analytics

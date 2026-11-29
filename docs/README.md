@@ -1,7 +1,7 @@
 ---
 status: active
-last-verified: 2026-11-07
-verified-by: SVC-AN-G4（导航补 runbook.md）；QT-43 施工 ①（导航补 §9.8 实现现状）
+last-verified: 2026-11-30
+verified-by: 2026-11-30 文档复核（新增 v2 目标指针 / 目标增量节与本次治理修复；仅文档复核，未重验代码现状）；此前：SVC-AN-G4（导航补 runbook.md）；QT-43 施工 ①（导航补 §9.8 实现现状）
 ---
 
 # 文档导航 — tellurion-analytics
