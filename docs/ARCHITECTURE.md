@@ -231,5 +231,5 @@ tellurion-analytics ──(只读)──► core / run（结果）
 > 本节只记**本仓在 v2.0 中会多做什么**，是目标而非现状；现行行为以上文与三份契约为准。v2.0 的唯一目标真相在 `tellurion-docs:docs/design/v2-0-target-architecture.md`，本仓不复制其正文；施工只认 `tellurion:docs/TASKS.md` 的工单，所需 ADR 未 `Accepted` 前不得当成已批准，未触发不建设。（2026-11-30 增补）
 
 - **本仓增量**：提供只读对照；仅启动动态路由时增加显式 `seed` 的 Block Bootstrap 等压力检验。
-- **门禁关联**：P2a（规则 / HMM 确定性基线对照）、P2b。
+- **门禁关联**：P1c（策略间滚动相关性判定入口归本仓，ODR-075 D3）、P2a（规则 / HMM 确定性基线对照，仅启动动态路由时）、P2b。
 - **不变边界**：不接管 core 指标权威；纯只读、无 `seed` 的随机禁止；不改回测结果。
