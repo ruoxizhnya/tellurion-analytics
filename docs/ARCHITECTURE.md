@@ -225,3 +225,11 @@ tellurion-analytics ──(只读)──► core / run（结果）
 7. **`Migrations()` 只返回副本**，没有「按版本号执行 / 回滚」——与 core / risk 同一取向（`docs/db-schema.md` §4）。
 
 **自检（2026-10-25，W8）**：`gofmt -l .` 无输出；`go build ./...`、`go vet ./...`、`go test ./... -count=1` 全绿。带真库 + 真进程：PG 16.15（WSL）上 `ANALYTICS_TEST_DSN` / `ORCHESTRATION_TEST_DSN` 同时设置，`TestSensitivityEndToEndWithOrchestrationProcess` / `TestEndToEndWithPostgres` / `TestPGSensitivityBackfill` 全 `PASS`。测试覆盖：三值 fail-closed、`seed` 规则（nil / 0 / 上界）、同 seed 字节一致、`report_id` 各键敏感性、`completed` 不可变（含触发器直连）、Brinson / 因子恒等式（`1e-8`）、相关性 30 点边界与对角 1.0、导出确定性、13 个 wire code 与 503、PG 迁移幂等与真库 E2E、sensitivity 网格顺序 / 缺 point fail-closed / points 一次写满。
+
+## 10. v2.0 目标增量（目标，非现状）
+
+> 本节只记**本仓在 v2.0 中会多做什么**，是目标而非现状；现行行为以上文与三份契约为准。v2.0 的唯一目标真相在 `tellurion-docs:docs/design/v2-0-target-architecture.md`，本仓不复制其正文；施工只认 `tellurion:docs/TASKS.md` 的工单，所需 ADR 未 `Accepted` 前不得当成已批准，未触发不建设。（2026-11-30 增补）
+
+- **本仓增量**：提供只读对照；仅启动动态路由时增加显式 `seed` 的 Block Bootstrap 等压力检验。
+- **门禁关联**：P2a（规则 / HMM 确定性基线对照）、P2b。
+- **不变边界**：不接管 core 指标权威；纯只读、无 `seed` 的随机禁止；不改回测结果。
