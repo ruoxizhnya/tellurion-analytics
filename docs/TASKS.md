@@ -40,8 +40,8 @@ verified-by: 2026-11-30 ODR-075 D3 落账（P1c 滚动相关性判定归本仓�
   - **接口边界（扩既有端点，不新造端点族）**：请求加 `baseline_run_ids` / `candidate_run_id` / `window` / `threshold`；响应加 `rolling[]` / `max_corr` / `pass` / `method_version`。`baseline_run_ids` 由调用方显式传入（取自 strategy 资产面已 promoted 的 V1 与在册策略对应的 run），本仓不跨仓查资产库或 run 表。
   - **决定权不在本仓**：`pass` 只是**机器证据**；采用/拒绝是门禁记录的决定（`tellurion:docs/TASKS.md` 与 ODR），服务不拥有人工决策权（目标 §7.1）。
   - **明确不做**：不做策略选包、不改回测结果、不接管 core 指标；不引 `seed` 随机过程。
-- **④ 要求**：滚动窗口口径（窗口长度、步长、最小样本）成文并可复算；阈值与 `method_version` 回传，便于日后口径升级可比；输入不足时 fail-visible（不返回"默认通过"）。
-- **⑤ 验收**：一次真实策略集输入产出滚动相关系数表与 `pass`；破坏验证 = 喂一对高相关策略 ⇒ `pass=false`、用例红；再喂一对低相关 ⇒ `pass=true`。
+- **④ 要求**：滚动口径**初始默认**= 窗口 60 个交易日 / 步长 20 / 最小有效样本 40（不足即 `insufficient_sample`，不返回默认通过）；`method_version` 形如 `rolling-pearson.v1`，任何参数调整都必须升版本并回传；输入不足或 run 不可用一律 fail-visible（4xx，不返回空矩阵）。
+- **⑤ 验收**（可机械执行）：① `go test ./internal/analysis -run 'TestRollingCorrelation_HighPairFails|TestRollingCorrelation_LowPairPasses|TestRollingCorrelation_InsufficientSample' -count=1` PASS（高相关对 → `pass=false`；低相关对 → `pass=true`；样本不足 → 错误码）；② `go test ./internal/httpapi -run TestCorrelation_RollingPayload -count=1` PASS（响应含 `rolling[]`、`max_corr`、`pass`、`method_version`，且 `baseline_run_ids` 缺省时 400）；③ 破坏验证：把阈值临时改成 0.99 ⇒ 低相关对用例红；把 `method_version` 去掉 ⇒ ② 红；④ 复算一致性：同输入两次调用 `rolling[]` 逐元素相等。
 - **⑥ 边界**：统计口径与判定入口在本仓；策略集清单归 `tellurion-strategy` 资产面；调度与证据坐标归 `tellurion-orchestration`（只调用 `pass` 存证、不解释其业务含义）；退市标的腿归 `tellurion`（`CORE-V2-P1C-DELISTED-UNIVERSE`）。
 
 > **不立项**：Block Bootstrap / 其他带 `seed` 的压力检验 —— 仅在**启动动态路由时**增加（目标 §6 P2a），且需「动态选包、隐私、校准与回退」ADR Accepted（目标 §9，现状 = 无文件 / 待裁决）。今天立单会变成无消费者的实现。
