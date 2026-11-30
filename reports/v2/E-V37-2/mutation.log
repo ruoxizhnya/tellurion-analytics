@@ -1,0 +1,39 @@
+# E-V37-2 破坏验证日志（I-V37.P2 聚合 + I-V37.P6 月度章节）
+
+依据：设计 §3 E-V37-2 行（`[R]`：`reports/v2/E-V37-2/tca.md` + 门禁；失败条件「缺聚合」）。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿，全程在 `%TEMP%` 副本（`$env:TEMP\an-mut`）里做。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis -run "TestTCAMonthly" -count=1
+ok  	tellurion-analytics/internal/analysis	0.070s
+exit 0
+```
+
+## 破坏 1：去掉「无成交月份」的拒绝（缺章节也出报告）
+
+文件：`internal/analysis/tca_report.go`
+原始 SHA256：`6A5FAE7A0FB64C95422735E9D1D80DCCA2F4ED16808BA3AA26A4ABC3D1363FB9`
+
+改坏点：`AttachMonthly` 里 `if len(fills) == 0 {` 改成 `if false {`
+（= 无成交也生成一份空月度章节，报告看起来完整）。
+
+```
+$ go test ./internal/analysis -run "TestTCAMonthly" -count=1
+--- FAIL: TestTCAMonthly (0.00s)
+    tca_monthly_test.go:105: 无成交月份必须拒绝（缺章节的报告不完整）
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.065s
+exit 1
+```
+
+还原：把仓内 `internal/analysis/tca_report.go` 原样拷回副本
+还原后 SHA256：`6A5FAE7A0FB64C95422735E9D1D80DCCA2F4ED16808BA3AA26A4ABC3D1363FB9`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis -run "TestTCAMonthly" -count=1
+ok  	tellurion-analytics/internal/analysis	0.069s
+exit 0
+```

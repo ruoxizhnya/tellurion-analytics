@@ -1,0 +1,18 @@
+{
+  "caliber": "tca.notional-weighted.v1",
+  "days": 3,
+  "decomposed": 36,
+  "eid": "E-V37-2",
+  "fee_bps": 1.8435786435786436,
+  "fills": 42,
+  "impact_bps": 11.183823529411764,
+  "min_samples": 5,
+  "month": "2026-03",
+  "notional": 10590000,
+  "residual_bps": 4.483823529411764,
+  "timing_bps": 7.283823529411765,
+  "top_symbols": 3,
+  "total_bps": 22.883116883116884,
+  "undetermined": 3,
+  "usable": 39
+}

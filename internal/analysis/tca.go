@@ -133,13 +133,15 @@ type TCAResidualCheck struct {
 
 // TCAReport 是 TCA 的报告体。
 type TCAReport struct {
-	Caliber     string           `json:"caliber"`
-	Weight      string           `json:"weight_basis"`
-	Fills       []TCAFillRow     `json:"fills"`
-	Summary     TCABuckets       `json:"summary"`
-	Residual    TCAResidualCheck `json:"residual"`
-	Groups      []TCAGroup       `json:"groups,omitempty"`
-	Attribution *TCAAttribution  `json:"attribution,omitempty"`
+	Caliber     string             `json:"caliber"`
+	Weight      string             `json:"weight_basis"`
+	Fills       []TCAFillRow       `json:"fills"`
+	Summary     TCABuckets         `json:"summary"`
+	Residual    TCAResidualCheck   `json:"residual"`
+	Groups      []TCAGroup         `json:"groups,omitempty"`
+	Attribution *TCAAttribution    `json:"attribution,omitempty"`
+	Monthly     *TCAMonthlySection `json:"monthly,omitempty"`
+	Comparison  *TCAComparison     `json:"comparison,omitempty"`
 }
 
 // BuildTCAReport 是 P1 的 TCA 流水线：校验输入、透传账本分解、标不可判定与残差。
