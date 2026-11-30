@@ -1,0 +1,20 @@
+{
+  "attribution_gap_bps": 0,
+  "balance_checked": 12,
+  "balance_mismatched": 1,
+  "caliber": "tca.notional-weighted.v1",
+  "decomposed": 12,
+  "eid": "E-V37-1",
+  "fee_bps": 1.8435786435786436,
+  "fills": 14,
+  "impact_bps": 11.183823529411764,
+  "market_bps": 22.883116883116884,
+  "min_samples": 5,
+  "notional": 3530000,
+  "residual_bps": 4.483823529411764,
+  "selection_bps": -5.03962432151233e-17,
+  "timing_bps": 7.283823529411765,
+  "total_bps": 22.883116883116884,
+  "undetermined": 1,
+  "usable": 13
+}

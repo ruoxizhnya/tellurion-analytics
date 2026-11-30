@@ -133,12 +133,13 @@ type TCAResidualCheck struct {
 
 // TCAReport 是 TCA 的报告体。
 type TCAReport struct {
-	Caliber  string           `json:"caliber"`
-	Weight   string           `json:"weight_basis"`
-	Fills    []TCAFillRow     `json:"fills"`
-	Summary  TCABuckets       `json:"summary"`
-	Residual TCAResidualCheck `json:"residual"`
-	Groups   []TCAGroup       `json:"groups,omitempty"`
+	Caliber     string           `json:"caliber"`
+	Weight      string           `json:"weight_basis"`
+	Fills       []TCAFillRow     `json:"fills"`
+	Summary     TCABuckets       `json:"summary"`
+	Residual    TCAResidualCheck `json:"residual"`
+	Groups      []TCAGroup       `json:"groups,omitempty"`
+	Attribution *TCAAttribution  `json:"attribution,omitempty"`
 }
 
 // BuildTCAReport 是 P1 的 TCA 流水线：校验输入、透传账本分解、标不可判定与残差。
@@ -186,6 +187,125 @@ type TCAGroup struct {
 	Dimension string `json:"dimension"`
 	Key       string `json:"key"`
 	TCABuckets
+}
+
+// TCASectorAttribution 是 P3 归因里一个行业的分项。
+type TCASectorAttribution struct {
+	Sector        string  `json:"sector"`
+	Fills         int     `json:"fills"`
+	Notional      float64 `json:"notional"`
+	SectorMeanBps float64 `json:"sector_mean_bps"`
+	IndustryBps   float64 `json:"industry_bps"`
+}
+
+// TCAAttribution 是 P3 的归因载荷。
+//
+// 恒等式（按成交额加权）：total = market + Σ(industry × 权重) + selection，
+// 其中 Σ(industry × 权重) = 0（行业均值相对全池均值的加权偏差），故
+// total = market + selection；差额由 ResidualGapBps 显式给出而不是摊进分项。
+type TCAAttribution struct {
+	MarketBps      float64                `json:"market_bps"`
+	SelectionBps   float64                `json:"selection_bps"`
+	Industry       []TCASectorAttribution `json:"industry"`
+	ImpactBps      float64                `json:"impact_bps"`
+	TimingBps      float64                `json:"timing_bps"`
+	FeeBps         float64                `json:"fee_bps"`
+	ResidualBps    float64                `json:"residual_bps"`
+	TotalBps       float64                `json:"total_bps"`
+	ResidualGapBps float64                `json:"residual_gap_bps"`
+	Undetermined   int                    `json:"undetermined"`
+}
+
+// Attribute 是 P3：拆冲击 / 时机 / 费用，并按市场 / 行业 / 选股分解滑点。
+//
+// 市场 = 全池加权均值；行业 = 行业加权均值 − 市场；选股 = 逐笔相对本行业的偏差
+// 加权和。累加序 = 成交行序（ADR-044 D3 的浮点累加序固定）。
+func (r *TCAReport) Attribute() error {
+	if len(r.Fills) == 0 {
+		return &IncompleteError{Missing: "tca_fills"}
+	}
+	acc := newTCAAccumulator()
+	for _, f := range r.Fills {
+		acc.add(f)
+	}
+	summary := acc.snapshot()
+	if summary.Usable == 0 {
+		return &IncompleteError{Missing: "tca_usable_fills", Detail: "全部成交不可判定，无法做归因"}
+	}
+
+	type sectorAgg struct {
+		notional float64
+		weighted float64
+		fills    int
+	}
+	bySector := make(map[string]*sectorAgg)
+	totalNotional := 0.0
+	for _, f := range r.Fills {
+		if !f.Usable {
+			continue
+		}
+		s, ok := bySector[f.Sector]
+		if !ok {
+			s = &sectorAgg{}
+			bySector[f.Sector] = s
+		}
+		s.notional += f.Notional
+		s.weighted += f.TotalBps * f.Notional
+		s.fills++
+		totalNotional += f.Notional
+	}
+	if totalNotional <= 0 {
+		return &IncompleteError{Missing: "tca_usable_notional"}
+	}
+
+	out := &TCAAttribution{
+		MarketBps:    summary.TotalBps,
+		ImpactBps:    summary.ImpactBps,
+		TimingBps:    summary.TimingBps,
+		FeeBps:       summary.FeeBps,
+		ResidualBps:  summary.ResidualBps,
+		TotalBps:     summary.TotalBps,
+		Undetermined: summary.Undetermined,
+	}
+	sectors := make([]string, 0, len(bySector))
+	for s := range bySector {
+		sectors = append(sectors, s)
+	}
+	sort.Strings(sectors)
+	for _, name := range sectors {
+		s := bySector[name]
+		mean := s.weighted / s.notional
+		out.Industry = append(out.Industry, TCASectorAttribution{
+			Sector:        name,
+			Fills:         s.fills,
+			Notional:      s.notional,
+			SectorMeanBps: mean,
+			IndustryBps:   mean - out.MarketBps,
+		})
+	}
+
+	selection := 0.0
+	for _, f := range r.Fills {
+		if !f.Usable {
+			continue
+		}
+		selection += (f.TotalBps - sectorMeanBps(out.Industry, f.Sector)) * f.Notional
+	}
+	selection /= totalNotional
+	out.SelectionBps = selection
+	out.ResidualGapBps = out.TotalBps - (out.MarketBps + selection)
+	r.Attribution = out
+	return nil
+}
+
+// sectorMeanBps 取行业加权均值；调用方已保证该行业在列表里。
+func sectorMeanBps(industries []TCASectorAttribution, sector string) float64 {
+	for _, ind := range industries {
+		if ind.Sector == sector {
+			return ind.SectorMeanBps
+		}
+	}
+	return 0
 }
 
 // Aggregate 是 P2：按标的 / 时段 / 算法 / 规模分组聚合。

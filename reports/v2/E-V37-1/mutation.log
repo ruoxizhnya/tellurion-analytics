@@ -1,0 +1,43 @@
+# E-V37-1 破坏验证日志（I-V37.P1 流水线 + I-V37.P3 归因）
+
+依据：设计 §3 E-V37-1 行（`[R]`：`go test ./internal/analysis -run TestTCAPipeline -v`
++ `reports/v2/E-V37-1/tca.md` + 门禁；失败条件「分解不平且无残差说明」）。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿，全程在 `%TEMP%` 副本（`$env:TEMP\an-mut`）里做，
+不在共享工作树改坏再还原。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis -run "TestTCAPipeline|TestTCAAttribution" -count=1
+ok  	tellurion-analytics/internal/analysis	0.071s
+exit 0
+```
+
+## 破坏 1：把「可用」写死为 true（arrival 未覆盖的成交混进均值）
+
+文件：`internal/analysis/tca.go`
+原始 SHA256：`7D8B18EE5FAF24F584B46042B6210892D613C6CB8B3C5FBF81F766EC4E8D6861`
+
+改坏点：`row.Usable = positiveFinite(rec.ArrivalPrice) && finite(rec.TotalBps) && finite(rec.FeeBps)`
+改成 `row.Usable = true`（= 把缺 arrival 那笔按 0bps 计入加权均值，违反 ADR-048 D5）。
+
+```
+$ go test ./internal/analysis -run "TestTCAPipeline|TestTCAAttribution" -count=1
+--- FAIL: TestTCAAttribution (0.00s)
+    tca_evidence_test.go:57: undetermined = 0, want 1
+--- FAIL: TestTCAPipeline (0.00s)
+    tca_test.go:81: summary fills/usable/decomposed = 14/14/13, want 14/13/12
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.066s
+exit 1
+```
+
+还原：把仓内 `internal/analysis/tca.go` 原样拷回副本
+还原后 SHA256：`7D8B18EE5FAF24F584B46042B6210892D613C6CB8B3C5FBF81F766EC4E8D6861`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis -run "TestTCAPipeline|TestTCAAttribution" -count=1
+ok  	tellurion-analytics/internal/analysis	0.077s
+exit 0
+```
