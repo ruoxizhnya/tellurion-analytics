@@ -1,0 +1,39 @@
+# E-V24-1 破坏验证日志（I-V24.P1 网格预注册 + I-V24.P2 邻域统计）
+
+依据：设计 §3 E-V24-1 行（`[R]`：`reports/v2/E-V24-1/plateau-map.md` + 门禁；失败条件「网格未声明」）。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿，全程在 `%TEMP%` 副本（`$env:TEMP\an-mut`）里做。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis -run "TestPlateauNeighborhood" -count=1
+ok  	tellurion-analytics/internal/analysis	0.068s
+exit 0
+```
+
+## 破坏 1：把邻域「可下结论」写死为 true（4 点样本也下结论）
+
+文件：`internal/analysis/plateau.go`
+原始 SHA256：`059E46F9E443B65B9F46FEDB3F497E4A3D91249C3483C1ED8180687E7C35CC72`
+
+改坏点：`stats.Usable = stats.Evaluated >= MinPlateauSamples` 改成 `stats.Usable = true`
+（= 邻域只评估 4 点也宣称高原形态成立）。
+
+```
+$ go test ./internal/analysis -run "TestPlateauNeighborhood" -count=1
+--- FAIL: TestPlateauNeighborhood (0.00s)
+    plateau_neighborhood_test.go:101: 邻域 4 点 < MinPlateauSamples，必须标不可判定
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.062s
+exit 1
+```
+
+还原：把仓内 `internal/analysis/plateau.go` 原样拷回副本
+还原后 SHA256：`059E46F9E443B65B9F46FEDB3F497E4A3D91249C3483C1ED8180687E7C35CC72`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis -run "TestPlateauNeighborhood" -count=1
+ok  	tellurion-analytics/internal/analysis	0.068s
+exit 0
+```

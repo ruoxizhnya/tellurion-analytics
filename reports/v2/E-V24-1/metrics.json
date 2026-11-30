@@ -1,0 +1,15 @@
+{
+  "caliber": "plateau.neighborhood.v1",
+  "center": "lookback=10|threshold=0.2",
+  "eid": "E-V24-1",
+  "evaluated": 9,
+  "grid_id": "grid-ma-cross-v1",
+  "mean_sharpe": 0.8777777777777778,
+  "min_samples": 5,
+  "points": 9,
+  "stddev_sharpe": 0.29907264074877266,
+  "turnover_mean": 0.3144444444444444,
+  "usable": true,
+  "win_rate": 0.5322222222222222,
+  "worst_quantile_sharpe": 0.58
+}

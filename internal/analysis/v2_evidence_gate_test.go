@@ -1,0 +1,135 @@
+package analysis
+
+// v2 统计类验收的门禁（设计 §3 对 analytics 多行写的 `go test ./internal/analysis -run TestV2Evidence -v`）。
+//
+// 与 `internal/repoguard` 的产物流水门禁分工不同：那边管登记、`mutation.log` 四要素与
+// 目录/登记一致；这里管「统计类验收是不是真跑数了」——每个 E-ID 的 `metrics.json`
+// 必须是可解析的数字集合，报告必须是带该 E-ID 的实测产物，而不是一句「预期」。
+//
+// 新增 E-ID 时同步 `analyticsEvidenceIDs`，否则本用例会红（不许悄悄多出目录）。
+
+import (
+	"encoding/json"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// analyticsEvidenceIDs 是本仓已完成验收的 E-ID（顺序无关）。
+var analyticsEvidenceIDs = []string{
+	"E-V37-1",
+	"E-V37-2",
+	"E-V37-3",
+	"E-V24-1",
+}
+
+func TestV2Evidence(t *testing.T) {
+	dirs := v2EvidenceDirs(t)
+	if len(dirs) == 0 {
+		t.Fatal("reports/v2 下没有任何 E-* 证据目录")
+	}
+	found := make(map[string]bool, len(dirs))
+	for _, dir := range dirs {
+		found[dir] = true
+	}
+	declared := make(map[string]bool, len(analyticsEvidenceIDs))
+	for _, id := range analyticsEvidenceIDs {
+		declared[id] = true
+	}
+	for _, id := range analyticsEvidenceIDs {
+		if !found[id] {
+			t.Fatalf("登记了 %s 但没有 reports/v2/%s 目录", id, id)
+		}
+	}
+	for _, dir := range dirs {
+		if !declared[dir] {
+			t.Fatalf("reports/v2/%s 未登记到 analyticsEvidenceIDs：新增 E-ID 必须同步门禁", dir)
+		}
+	}
+
+	for _, id := range analyticsEvidenceIDs {
+		base := filepath.Join(v2RepoRoot(t), "reports", "v2", id)
+		metrics := readMetrics(t, id, filepath.Join(base, "metrics.json"))
+		numeric := 0
+		for key, value := range metrics {
+			switch v := value.(type) {
+			case float64:
+				numeric++
+				if math.IsNaN(v) || math.IsInf(v, 0) {
+					t.Fatalf("%s metrics.json 的 %s 非有限数：%v", id, key, v)
+				}
+			case int:
+				numeric++
+			}
+		}
+		if numeric < 3 {
+			t.Fatalf("%s metrics.json 只有 %d 个数字字段，不像实测产物", id, numeric)
+		}
+		if metrics["eid"] != id {
+			t.Fatalf("%s metrics.json 的 eid = %v，与目录不一致", id, metrics["eid"])
+		}
+		if _, ok := metrics["caliber"]; !ok {
+			t.Fatalf("%s metrics.json 缺 metric caliber（ADR-048 D3 要求报告头带口径）", id)
+		}
+		report := readReport(t, id, base)
+		if !strings.Contains(report, id) {
+			t.Fatalf("%s 的报告正文没有出现该 E-ID", id)
+		}
+		for _, marker := range []string{"实测", "生成方式"} {
+			if !strings.Contains(report, marker) {
+				t.Fatalf("%s 的报告缺 %q —— 统计类验收必须是真跑出的数，不是「预期」", id, marker)
+			}
+		}
+	}
+}
+
+func v2EvidenceDirs(t *testing.T) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(v2RepoRoot(t), "reports", "v2"))
+	if err != nil {
+		t.Fatalf("读 reports/v2 失败: %v", err)
+	}
+	out := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "E-") {
+			continue
+		}
+		out = append(out, entry.Name())
+	}
+	return out
+}
+
+func readMetrics(t *testing.T, eid, path string) map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%s 缺 metrics.json: %v", eid, err)
+	}
+	var metrics map[string]any
+	if err := json.Unmarshal(raw, &metrics); err != nil {
+		t.Fatalf("%s 的 metrics.json 不是合法 JSON: %v", eid, err)
+	}
+	return metrics
+}
+
+func readReport(t *testing.T, eid, base string) string {
+	t.Helper()
+	entries, err := os.ReadDir(base)
+	if err != nil {
+		t.Fatalf("读 %s 目录失败: %v", eid, err)
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(base, entry.Name()))
+		if err != nil {
+			t.Fatalf("读 %s/%s 失败: %v", eid, entry.Name(), err)
+		}
+		return string(raw)
+	}
+	t.Fatalf("%s 目录下没有报告 .md", eid)
+	return ""
+}
