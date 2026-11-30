@@ -16,6 +16,7 @@ package analysis
 
 import (
 	"math"
+	"sort"
 	"strconv"
 	"time"
 )
@@ -137,6 +138,7 @@ type TCAReport struct {
 	Fills    []TCAFillRow     `json:"fills"`
 	Summary  TCABuckets       `json:"summary"`
 	Residual TCAResidualCheck `json:"residual"`
+	Groups   []TCAGroup       `json:"groups,omitempty"`
 }
 
 // BuildTCAReport 是 P1 的 TCA 流水线：校验输入、透传账本分解、标不可判定与残差。
@@ -177,6 +179,55 @@ func BuildTCAReport(records []TCARecord) (TCAReport, error) {
 	}
 	report.Summary = acc.snapshot()
 	return report, nil
+}
+
+// TCAGroup 是 P2 聚合的一行。
+type TCAGroup struct {
+	Dimension string `json:"dimension"`
+	Key       string `json:"key"`
+	TCABuckets
+}
+
+// Aggregate 是 P2：按标的 / 时段 / 算法 / 规模分组聚合。
+//
+// 每个分组独立算「可用笔数」，低于 MinTCASamples 的分组标 Known=false 并写明
+// 不可判定 —— 不是把小组静默并进总计。
+func (r *TCAReport) Aggregate() error {
+	if len(r.Fills) == 0 {
+		return &IncompleteError{Missing: "tca_fills"}
+	}
+	dimensions := []struct {
+		name string
+		key  func(TCAFillRow) string
+	}{
+		{"symbol", func(f TCAFillRow) string { return f.Symbol }},
+		{"session", func(f TCAFillRow) string { return f.Session }},
+		{"algorithm", func(f TCAFillRow) string { return f.Algorithm }},
+		{"size", func(f TCAFillRow) string { return f.Size }},
+	}
+	groups := make([]TCAGroup, 0, len(r.Fills))
+	for _, dim := range dimensions {
+		accs := make(map[string]*tcaAccumulator)
+		for _, fill := range r.Fills {
+			key := dim.key(fill)
+			acc, ok := accs[key]
+			if !ok {
+				acc = newTCAAccumulator()
+				accs[key] = acc
+			}
+			acc.add(fill)
+		}
+		keys := make([]string, 0, len(accs))
+		for k := range accs {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			groups = append(groups, TCAGroup{Dimension: dim.name, Key: key, TCABuckets: accs[key].snapshot()})
+		}
+	}
+	r.Groups = groups
+	return nil
 }
 
 // rowFromTCARecord 校验一条账本记录并换算报告行。
