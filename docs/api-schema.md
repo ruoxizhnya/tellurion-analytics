@@ -1,7 +1,7 @@
 ---
 status: active
-last-verified: 2026-11-12
-verified-by: 2026-11-12 AN-REPORT-CONFLICT-409：§2 词表新增写侧 `409 report_conflict`（同 `report_id` 已 completed 且内容不同），§3 写死「同键同内容 no-op / 异内容 409 不可重试」；2026-11-11 代码-文档对齐审计（kit pin v0.1.4→v0.2.0、R2 owner/形状口径、QT-43 引用改指归档）；2026-11-10 R1 偏差①收口（core K4 三态码 + 本仓按契约 code 映射，§6.1；§2.2 表补 409 两码来源）；2026-11-07 SVC-AN-G4 补五类上游失败（401 / 404 / 409 / 503 / 超时）的本仓返回码与重试口径（§2.2，超时 = 出站 10s context 上界）；2026-11-07 SVC-AN-G1 补 `GET /readyz`（就绪探针：PG + 迁移 + 上游装配，无鉴权不限流）、按身份限流（429 `rate_limited`）、上游 4xx/5xx 映射表（§2.1）、幂等语义写死（§3）与「无列表面」声明（§1）；2026-10-26 H6（R2 owner 落本仓 + 触发条件成文于 §6.4；`service` 服务间角色入策略表，ADR-0004）与 SVC-AN-G0（`GET /healthz`）
+last-verified: 2026-11-30
+verified-by: 2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§1 correlation 增滚动判定入参 / 响应（`rolling[]` / `max_corr` / `pass` / `method_version`）与口径默认值（窗口 60 / 步长 20 / 最小有效样本 40 / 阈值 0.5），§2 词表新增 `409 insufficient_sample`，§3 写明滚动参数进 `params_hash` 且纯矩阵模式哈希形状不变；此前：2026-11-12 AN-REPORT-CONFLICT-409：§2 词表新增写侧 `409 report_conflict`（同 `report_id` 已 completed 且内容不同），§3 写死「同键同内容 no-op / 异内容 409 不可重试」；2026-11-11 代码-文档对齐审计（kit pin v0.1.4→v0.2.0、R2 owner/形状口径、QT-43 引用改指归档）；2026-11-10 R1 偏差①收口（core K4 三态码 + 本仓按契约 code 映射，§6.1；§2.2 表补 409 两码来源）；2026-11-07 SVC-AN-G4 补五类上游失败（401 / 404 / 409 / 503 / 超时）的本仓返回码与重试口径（§2.2，超时 = 出站 10s context 上界）；2026-11-07 SVC-AN-G1 补 `GET /readyz`（就绪探针：PG + 迁移 + 上游装配，无鉴权不限流）、按身份限流（429 `rate_limited`）、上游 4xx/5xx 映射表（§2.1）、幂等语义写死（§3）与「无列表面」声明（§1）；2026-10-26 H6（R2 owner 落本仓 + 触发条件成文于 §6.4；`service` 服务间角色入策略表，ADR-0004）与 SVC-AN-G0（`GET /healthz`）
 ---
 
 # API Schema — tellurion-analytics
@@ -28,7 +28,7 @@ verified-by: 2026-11-12 AN-REPORT-CONFLICT-409：§2 词表新增写侧 `409 rep
 | POST | `/api/analysis/attribution` | `{run_id, method: brinson\|factor}` → 归因表 |
 | POST | `/api/analysis/sensitivity` | `{run_id, param_grid}` → 202 `{report_id, status:"pending", parent_job_id}`（**异步 job**；父作业 = X5b） |
 | POST | `/api/analysis/montecarlo` | `{run_id, n, seed}` → 分布 / 置信区间（**异步 job**） |
-| POST | `/api/analysis/correlation` | `{run_ids[]}` → 相关性矩阵 |
+| POST | `/api/analysis/correlation` | `{run_ids[]}` → 相关性矩阵；加 `{baseline_run_ids[], candidate_run_id, window?, threshold?}` → 矩阵 + 滚动相关性判定（v2 P1c） |
 | GET | `/api/analysis/reports/{id}` | 报告（JSON / HTML） |
 | GET | `/api/analysis/reports/{id}/export?format=html\|csv` | 导出（**pdf 已裁为非目标**，见 `ARCHITECTURE.md` §9.7 R5） |
 
@@ -54,7 +54,16 @@ verified-by: 2026-11-12 AN-REPORT-CONFLICT-409：§2 词表新增写侧 `409 rep
 **两处实现口径（契约已同步）**：
 
 - `metrics` 的 `computed` 只有 `volatility / var_95 / cvar_95`；**`beta` 不在 metrics 报告里**——它需要基准序列，归 `benchmark` 报告（`ARCHITECTURE.md` §9.4）。`sources` 标注 `from_result` 与 `computed` 各自的来源。
-- `correlation` 的报告 `run_id` 是**去重保序后的逗号拼接**（如 `"r1,r2,r3"`）；矩阵行序即 `strategies` 顺序。
+- `correlation` 的报告 `run_id` 是**去重保序后的逗号拼接**（如 `"r1,r2,r3"`）；矩阵行序即 `strategies` 顺序。滚动模式省略 `run_ids` 时，矩阵取 `baseline_run_ids` 与 `candidate_run_id` 的并集（去重保序）；省略时报告 `run_id` 也按该并集拼接。
+
+**correlation 的滚动判定（2026-11-30，v2 P1c / ODR-075 D3）**：
+
+- 触发：请求带任一滚动字段（`baseline_run_ids` / `candidate_run_id` / `window` / `threshold`）即进入滚动模式；一个都不带 ⇒ 纯矩阵模式，响应与旧版逐字节一致（新字段 `omitempty`）。
+- 必填与缺省：滚动模式 `baseline_run_ids`（非空、去重、不得含 `candidate_run_id`）与 `candidate_run_id` 必填；`run_ids` 可省略。`window` 缺省 **60**，`threshold` 缺省 **0.5**（`0` 视为缺省），步长固定 **20**，最小有效样本 **40**。
+- 响应追加：`rolling[]`（`{baseline_run_id, window_start, window_end, correlation}`，窗口下标为共同收益序列的闭区间，基线按名字排序、窗口按起点升序）、`max_corr`（全部窗口相关系数绝对值的最大值）、`pass`（`max_corr < threshold`）、`method_version`（当前 `rolling-pearson.v1`）。
+- **`pass` 只是机器证据**：采用 / 拒绝由门禁记录裁决，服务不拥有人工决策权。口径（窗口 / 步长 / 最小样本 / 判定式）任何调整都必须升 `method_version` 并回传。
+- 有效样本不足（数据短于窗口，或请求的 `window` 低于 40）⇒ `409 insufficient_sample`，**不得**回落成默认通过；任一 run 不可用 / 点数不足沿用原有 4xx，不返回部分矩阵或部分滚动结果。
+- 窗口内任一序列方差为 0 ⇒ `409 run_result_incomplete`（`missing` = `non-degenerate returns of <candidate> / <baseline>`）。
 
 **错误体（本轮契约化）**：`run_result_incomplete` 的响应带机器可读 `missing`（缺哪个输入），取值词表见 §6；其他错误码不带该字段。调用方**不应**解析 `error` 文本。
 
@@ -76,6 +85,7 @@ verified-by: 2026-11-12 AN-REPORT-CONFLICT-409：§2 词表新增写侧 `409 rep
 | 回测结果 **invalid** | 409 `run_result_invalid` + `invalid_reasons` | **拒算**；不得当 completed（K9 三值原样透传） |
 | 回测结果 **failed** | 409 `run_result_failed` + `error` | 拒算；不当"可重试成功" |
 | 上游结果不完整（缺曲线 / holdings / 因子暴露 / artifact 口径） | 409 `run_result_incomplete` + `missing` | 拒算，不猜；`missing` 点名缺哪个输入（词表见 §6） |
+| 滚动相关性有效样本不足（数据短于窗口 / `window` 低于 40） | 409 `insufficient_sample` | **fail-visible**：不返回默认通过、不静默放大窗口；缩短窗口或换更长 run 后重试 |
 | 基准已登记但取不到序列 | 409 `benchmark_data_unavailable` | 不回落别的基准 / 不拿价格指数冒充全收益 |
 | 报告未完成（导出 / 读取报告体） | 409 `report_not_ready` | 轮询 `GET /reports/{id}` |
 | 写侧不可变冲突（同 `report_id` 已 `completed` 且内容不同） | 409 `report_conflict` | **不可重试**：同键同内容仍是 no-op（§3），异内容才冲突；不回落 500 |
@@ -134,6 +144,7 @@ verified-by: 2026-11-12 AN-REPORT-CONFLICT-409：§2 词表新增写侧 `409 rep
 - sensitivity 的父作业幂等键 = `analysis-sensitivity:<report_id>`；orchestration 侧再按 `plan_hash` 去重，同网格重复提交只会有同一个父作业。`points` 只能从空写满一次（写满后不可变）。
 - `seed` 是 `*int64`：缺省 / `null` ⇒ `400 seed_required`；**`0` 是合法的显式种子**（可复现），不套用引擎「0 = time-based」语义（`ARCHITECTURE.md` §9.1 F6）。
 - `POST /correlation` **不返回部分矩阵**：任一 run 不可用（缺 / invalid / failed / 点数不足）即整体拒绝。
+- `POST /correlation` 的滚动参数（`baseline_run_ids` / `candidate_run_id` / `window` / `threshold` / 口径版本）全部进 `params_hash`：参数一变就是新报告，不复用旧判定；纯矩阵模式的哈希形状不变（历史报告仍可复用）。
 - 归因报告里的 `residual` 是**独立字段**，不得摊进 `contributions`；它同时落 `analysis.attribution`（`db-schema.md` §1）。
 - 只读 GET 与导出可任意重试；导出未完成报告 → 409。
 

@@ -1,7 +1,7 @@
 ---
 status: active
-last-verified: 2026-11-10
-verified-by: 2026-11-10 R1 偏差①收口（读取边 `ResultReader` 按 core K4 契约 code 映射三态；失败模式表「还在跑 / 引擎故障」行改 409）；SVC-AN-G4（读取边补出站 10s 上界 + 五类失败口径指针 §2.2）；R1 换面（读取边 `ResultReader` = core 持久读面）
+last-verified: 2026-11-30
+verified-by: 2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：correlation 链路补滚动判定（`max_corr` / `pass` / `method_version`，样本不足 409 `insufficient_sample`），§4 增第 9 条不变量；此前：2026-11-10 R1 偏差①收口（读取边 `ResultReader` 按 core K4 契约 code 映射三态；失败模式表「还在跑 / 引擎故障」行改 409）；SVC-AN-G4（读取边补出站 10s 上界 + 五类失败口径指针 §2.2）；R1 换面（读取边 `ResultReader` = core 持久读面）
 ---
 
 # Dataflow — tellurion-analytics
@@ -37,7 +37,7 @@ verified-by: 2026-11-10 R1 偏差①收口（读取边 `ResultReader` 按 core K
 3. `POST /api/analysis/attribution {run_id, method}` → brinson 读 holdings artifact / factor 读因子暴露 → 分项 + residual → 落 `analysis.reports` + `analysis.attribution`
 4. `POST /api/analysis/montecarlo {run_id, n, seed, method?}` → 建 pending 报告 → **本仓异步**重抽样（`math/rand` + 显式 seed）→ 推进 completed / failed → 落 `analysis.mc_runs`
 5. `POST /api/analysis/sensitivity {run_id, param_grid}` → 展开网格（≤100 点）→ **把 batch 父作业提交给 X5b**（`POST /api/runs/parents`）→ 落 `analysis.sensitivity_runs`（grid + parent_job_id，points=NULL）+ pending 报告；`GET /reports/{id}` 每次读一次父作业（`GET /api/runs/parents/{id}`），父作业落定后按计划顺序回填 `points` 并推进 completed / failed；**本仓不跑引擎**
-6. `POST /api/analysis/correlation {run_ids[]}` → 逐个拉结果 → 对齐截断 → Pearson 矩阵 → 落报告（**不返回部分矩阵**）
+6. `POST /api/analysis/correlation {run_ids[]}` → 逐个拉结果 → 对齐截断 → Pearson 矩阵 → 落报告（**不返回部分矩阵**）；带 `baseline_run_ids` / `candidate_run_id` 时再加滚动窗口（步长 20，最小有效样本 40）→ `max_corr` / `pass` / `method_version`（P1c 机器证据，样本不足 `409 insufficient_sample`）
 7. `GET /api/analysis/reports/{id}` → 读报告；导出走 `/export?format=html|csv`（确定性渲染）
 
 **读取边（`internal/upstream`）**
@@ -82,6 +82,7 @@ verified-by: 2026-11-10 R1 偏差①收口（读取边 `ResultReader` 按 core K
 6. 相关性矩阵对称、对角 `1.0`；任一 run 不可用即整体拒绝，**不返回部分矩阵**。
 7. 未接线端口不会产出任何报告（失败只返回错误，不落行）。
 8. sensitivity 的 `points` 要么为空，要么**完整覆盖计划的所有点**（顺序 = 网格展开顺序）；报告 `completed` ⇔ 父作业落定且所有点 completed。写满后不可变；同网格重试只有同一个父作业。
+9. 滚动相关性：`rolling[]` 按基线名字、窗口起点确定性排序，同输入两次调用逐元素相等；`pass = max_corr < threshold`，`method_version` 随响应回传；有效样本不足必须 `409 insufficient_sample`，不得回落成默认通过。
 
 > 上述不变量在 `internal/analysis/*_test.go`、`internal/upstream/*_test.go` 与 `internal/httpapi/api_test.go` 里各自有钉住的用例（恒等式、seed 复现、`report_id` 敏感性、`completed` 不可变、503 线码、缺 point fail-closed）；`internal/httpapi/e2e_test.go` 与 `sensitivity_e2e_test.go` 在真库 / 真 orchestration 进程上复验同一组红线。
 

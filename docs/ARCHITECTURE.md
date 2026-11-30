@@ -1,7 +1,7 @@
 ---
 status: active
 last-verified: 2026-11-30
-verified-by: 2026-11-30 文档复核（新增 v2 目标指针 / 目标增量节与本次治理修复；仅文档复核，未重验代码现状）；此前：主任裁决 A（ADR-0005）：定位独立只读分析服务/参考实现，core 指标实现不迁移；此前 H6（R2 owner 落本仓（§9.7 R2 + §5 依赖方向）；`service` 服务间角色入策略表，ADR-0004）
+verified-by: 2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§9.4 correlation 行补滚动判定入参 / 响应 / 错误码与口径，§9.6 增滚动口径版本策略；此前：2026-11-30 文档复核（新增 v2 目标指针 / 目标增量节与本次治理修复；仅文档复核，未重验代码现状）；此前：主任裁决 A（ADR-0005）：定位独立只读分析服务/参考实现，core 指标实现不迁移；此前 H6（R2 owner 落本仓（§9.7 R2 + §5 依赖方向）；`service` 服务间角色入策略表，ADR-0004）
 ---
 
 # 架构 — tellurion-analytics
@@ -143,7 +143,7 @@ tellurion-analytics ──(只读)──► core / run（结果）
 | `POST /api/analysis/attribution` | `{run_id, method:"brinson"\|"factor"}` → `200 {report_id, method, contributions:[...], residual, total_return, benchmark_return?}` | `400 method_not_supported`；`409 run_result_incomplete`（缺 holdings / 因子暴露时**点名缺哪个**）；`404 run_not_found`；`409 run_result_invalid` / `run_result_failed`；`503 dependency_unavailable`（部署未配置 `-artifact-url`） | 同步；**不变量**：factor 的 `Σcontributions + residual == total_return`、Brinson 的 `allocation + selection + interaction == portfolio_return - benchmark_return`，容差 `1e-8`；residual **不得**摊进因子贡献，且落 `analysis.attribution`。R2 未裁前按 §9.8 的**临时 artifact 形状**实现（provider 端口不变） |
 | `POST /api/analysis/sensitivity` | `{run_id, param_grid:[{name, values[]}]}` → `202 {report_id, status:"pending", parent_job_id?}`；队列未接线 → `503 dependency_unavailable` | `400 invalid_params`（空网格 / 空 name / 空 values / 重名 / >100 点）；`404 run_not_found`；`409 run_result_invalid/failed/incomplete`；`503` | `report_id` 由 `(run_id, grid_canonical_hash)` 派生；同键复用。**异步**；网格作为 batch 父作业提交给 X5b（W6），`GET /reports/{id}` 轮询 `GET /api/runs/parents/{id}` 并按计划顺序回填 `analysis.sensitivity_runs.points`；本仓**只提交与汇总、不执行** |
 | `POST /api/analysis/montecarlo` | `{run_id, n, seed, method?:"bootstrap"\|"shuffle"}` → `202 {report_id, status:"pending"}` | `400 seed_required`（缺省 / null）；`400 invalid_params`（`n<=0`、`n>10000`、未知 method）；`404 run_not_found`；`409 run_result_invalid/failed/incomplete` | 幂等键含 `n` + `seed` + `method`；同键同报告；**本仓异步执行**（`Executor`），pending → completed/failed |
-| `POST /api/analysis/correlation` | `{run_ids:[...]}` → `200 {report_id, strategies:[...], correlations:[[...]]}` | `400 invalid_params`（2..8 个去重后 ID）；`404 run_not_found`（点名 ID）；`409 run_result_invalid/failed`（任一 run 不可分析）；`409 run_result_incomplete`（<30 点） | **不返回部分矩阵**：任一 run 不可用即整体拒绝（与 compare 的「部分视图」不同，矩阵少一行会误导）。同步 |
+| `POST /api/analysis/correlation` | `{run_ids:[...]}` → `200 {report_id, strategies:[...], correlations:[[...]]}`；加 `{baseline_run_ids[], candidate_run_id, window?, threshold?}` → 追加 `rolling:[{baseline_run_id, window_start, window_end, correlation}]`、`max_corr`、`pass`、`method_version` | `400 invalid_params`（2..8 个去重后 ID；滚动模式缺 `baseline_run_ids` / `candidate_run_id`、candidate 混入基线、阈值越界）；`404 run_not_found`（点名 ID）；`409 run_result_invalid/failed`（任一 run 不可分析）；`409 run_result_incomplete`（<30 点 / 窗口内退化）；`409 insufficient_sample`（数据短于窗口，或 `window` < 40） | **不返回部分矩阵**：任一 run 不可用即整体拒绝（与 compare 的「部分视图」不同，矩阵少一行会误导）。同步。滚动口径 `rolling-pearson.v1`：窗口缺省 60 / 步长 20 / 最小有效样本 40 / 阈值 0.5，`pass = max_corr < threshold` **只是机器证据**（采用 / 拒绝由门禁记录裁决）；滚动参数进 `params_hash`（参数变 ⇒ 新报告），纯矩阵模式的哈希形状不变（历史报告可复用） |
 | `GET /api/analysis/reports/{id}` | → `200 {report_id, run_id, analysis_type, status, report?, error?}` | `404 report_not_found` | 轮询端点：pending / running 也是 200（status 说明），只有 completed 才带 `report`；只读可重试 |
 | `GET /api/analysis/reports/{id}/export?format=html\|csv` | → `200` 文件体（`Content-Disposition`） | `404 report_not_found`；`409 report_not_ready`；`400 invalid_params`（不支持的 format） | 同 `report_id` + format 的导出字节一致；**pdf ⛔ R5**（core 现状只有 html，`cmd/analysis/handlers_backtest.go:270-272`） |
 
@@ -163,6 +163,7 @@ tellurion-analytics ──(只读)──► core / run（结果）
 - **frozen（改 = breaking + ADR）**：K9 三值语义与 `BacktestResponse` 字段名；`ResultReader` 的方法集；`report_id` 的构成；PRNG 算法（`math/rand` + 显式 seed）；相关系数矩阵口径（Pearson / 截断 / 对角 1.0）。
 - **stable（改 = MINOR + CHANGELOG；语义变更 = MAJOR / ADR）**：既有端点路径与错误码；`Report` / `AnalysisJob` / `BenchmarkRef` 字段集（加字段 MINOR，改名 / 删字段 breaking）。
 - **metrics_version**：指标定义变更 ⇒ **新版本**，老报告保留原版本、不重算；加一个指标 = MINOR；改既有指标定义 = MAJOR/ADR。
+- **滚动相关性口径**：`method_version`（当前 `rolling-pearson.v1`）随响应回传，窗口 / 步长 / 最小有效样本 / 判定式的任何调整都必须升版本并先改 `api-schema.md`；`pass` 是机器证据，决定权在门禁记录。
 - **报告格式**：新格式必须保留旧读取器（历史报告不能失效，`docs/api-schema.md` §4）。
 - **作业态 vs K9**：`AnalysisJob.status`（pending/running/completed/failed）是作业态，**不是** K9 三值；报告里的收益数字**不得**用作业态冒充回测 status。
 - **路径**：只增不删；废弃走 `Deprecated` 头 + 一个 MINOR 周期。
@@ -231,5 +232,5 @@ tellurion-analytics ──(只读)──► core / run（结果）
 > 本节只记**本仓在 v2.0 中会多做什么**，是目标而非现状；现行行为以上文与三份契约为准。v2.0 的唯一目标真相在 `tellurion-docs:docs/design/v2-0-target-architecture.md`，本仓不复制其正文；施工只认 `tellurion:docs/TASKS.md` 的工单，所需 ADR 未 `Accepted` 前不得当成已批准，未触发不建设。（2026-11-30 增补）
 
 - **本仓增量**：提供只读对照；仅启动动态路由时增加显式 `seed` 的 Block Bootstrap 等压力检验。
-- **门禁关联**：P1c（策略间滚动相关性判定入口归本仓，ODR-075 D3）、P2a（规则 / HMM 确定性基线对照，仅启动动态路由时）、P2b。
+- **门禁关联**：P1c（策略间滚动相关性判定入口归本仓，ODR-075 D3；**已落 2026-11-30**，`POST /api/analysis/correlation` 增滚动判定）、P2a（规则 / HMM 确定性基线对照，仅启动动态路由时）、P2b。
 - **不变边界**：不接管 core 指标权威；纯只读、无 `seed` 的随机禁止；不改回测结果。

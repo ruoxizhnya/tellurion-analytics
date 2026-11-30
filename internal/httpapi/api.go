@@ -246,7 +246,7 @@ func (s *Server) correlation(w http.ResponseWriter, r *http.Request) {
 		writeInvalidParams(w, err)
 		return
 	}
-	rep, err := s.svc.Correlation(r.Context(), req.RunIDs)
+	rep, err := s.svc.Correlation(r.Context(), req)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -363,6 +363,9 @@ func classify(err error) (int, string, []string) {
 		// 写侧不可变冲突：同 report_id 已有 completed 且内容不同。那是调用方
 		// 提交了不可重试的冲突内容，不是服务内部故障（500 会被误当可重试）。
 		return http.StatusConflict, "report_conflict", nil
+	case errors.Is(err, analysis.ErrInsufficientSample):
+		// 滚动相关性的有效样本不足：fail-visible，不回落成默认通过。
+		return http.StatusConflict, "insufficient_sample", nil
 	case errors.Is(err, analysis.ErrMethodNotSupported):
 		return http.StatusBadRequest, "method_not_supported", nil
 	case errors.Is(err, analysis.ErrSeedRequired):

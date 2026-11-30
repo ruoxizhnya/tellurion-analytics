@@ -425,22 +425,43 @@ func (s *Service) runMonteCarlo(rep Report, resp *BacktestResponse, n int, seed 
 }
 
 // Correlation 计算多 run 的相关性矩阵（不返回部分矩阵）。
-func (s *Service) Correlation(ctx context.Context, runIDs []string) (Report, error) {
-	ids := dedupeIDs(runIDs)
+//
+// 请求带滚动字段时追加 P1c 滚动判定（rolling / max_corr / pass /
+// method_version）；滚动参数进 params_hash，参数变化 ⇒ 新报告。
+func (s *Service) Correlation(ctx context.Context, req CorrelationRequest) (Report, error) {
+	spec, err := req.rollingSpec()
+	if err != nil {
+		return Report{}, err
+	}
+	ids := dedupeIDs(req.RunIDs)
+	if spec != nil && len(ids) == 0 {
+		// 滚动模式可省略 run_ids：矩阵取基线与候选的并集。
+		ids = dedupeIDs(append(append([]string(nil), spec.BaselineRunIDs...), spec.CandidateRunID))
+	}
 	if len(ids) < 2 {
 		return Report{}, invalidf("correlation requires at least 2 run_ids")
 	}
 	if len(ids) > MaxCorrelationIDs {
 		return Report{}, invalidf("correlation accepts at most %d run_ids", MaxCorrelationIDs)
 	}
-	for _, id := range ids {
+
+	loadIDs := ids
+	if spec != nil {
+		loadIDs = dedupeIDs(append(append([]string(nil), ids...),
+			append(append([]string(nil), spec.BaselineRunIDs...), spec.CandidateRunID)...))
+		if len(loadIDs) > MaxCorrelationIDs {
+			return Report{}, invalidf("correlation accepts at most %d distinct runs", MaxCorrelationIDs)
+		}
+	}
+	for _, id := range loadIDs {
 		if strings.TrimSpace(id) == "" {
 			return Report{}, invalidf("run_ids must not contain empty values")
 		}
 	}
-	results := make(map[string]*BacktestResponse, len(ids))
-	parts := make([]string, 0, len(ids)+1)
-	for _, id := range ids {
+
+	results := make(map[string]*BacktestResponse, len(loadIDs))
+	parts := make([]string, 0, 2*len(loadIDs))
+	for _, id := range loadIDs {
 		resp, err := s.loadResult(ctx, id)
 		if err != nil {
 			if errors.Is(err, ErrRunNotFound) {
@@ -455,9 +476,8 @@ func (s *Service) Correlation(ctx context.Context, runIDs []string) (Report, err
 		results[id] = resp
 		parts = append(parts, id, h)
 	}
-	paramsHash, err := hashJSON(struct {
-		RunIDs []string `json:"run_ids"`
-	}{RunIDs: ids})
+
+	paramsHash, err := correlationParamsHash(ids, spec)
 	if err != nil {
 		return Report{}, err
 	}
@@ -470,7 +490,35 @@ func (s *Service) Correlation(ctx context.Context, runIDs []string) (Report, err
 	if err != nil {
 		return Report{}, err
 	}
+	if spec != nil {
+		rollingIDs := dedupeIDs(append(append([]string(nil), spec.BaselineRunIDs...), spec.CandidateRunID))
+		returns, _, err := prepareReturns(rollingIDs, results)
+		if err != nil {
+			return Report{}, err
+		}
+		if err := attachRollingSection(&payload, *spec, returns); err != nil {
+			return Report{}, err
+		}
+	}
 	return s.finishSync(ctx, runID, TypeCorrelation, paramsHash, inputHash, nil, payload)
+}
+
+// correlationParamsHash 派生请求参数哈希：纯矩阵模式保持旧形状
+// （历史报告仍可复用），滚动模式把全部滚动参数与口径版本并入。
+func correlationParamsHash(ids []string, spec *RollingSpec) (string, error) {
+	if spec == nil {
+		return hashJSON(struct {
+			RunIDs []string `json:"run_ids"`
+		}{RunIDs: ids})
+	}
+	return hashJSON(correlationRollingParams{
+		RunIDs:         ids,
+		BaselineRunIDs: spec.BaselineRunIDs,
+		CandidateRunID: spec.CandidateRunID,
+		Window:         spec.Window,
+		Threshold:      spec.Threshold,
+		MethodVersion:  RollingMethodVersion,
+	})
 }
 
 // GetReport 读报告（pending / running / failed 都返回，状态在 body 里说明）。

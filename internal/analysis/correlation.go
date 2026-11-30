@@ -13,15 +13,29 @@ const MinEquityPoints = 30
 const MaxCorrelationIDs = 8
 
 // CorrelationRequest 是 POST /api/analysis/correlation 的入参。
+//
+// 只给 run_ids ⇒ 纯两两矩阵（既有行为不变）。给了任一滚动字段
+// （baseline_run_ids / candidate_run_id / window / threshold）⇒ 进入 P1c
+// 滚动判定模式：baseline_run_ids 与 candidate_run_id 必填，run_ids 可省略
+// （省略时矩阵取基线与候选的并集）。
 type CorrelationRequest struct {
-	RunIDs []string `json:"run_ids"`
+	RunIDs         []string `json:"run_ids"`
+	BaselineRunIDs []string `json:"baseline_run_ids,omitempty"`
+	CandidateRunID string   `json:"candidate_run_id,omitempty"`
+	Window         int      `json:"window,omitempty"`
+	Threshold      float64  `json:"threshold,omitempty"`
 }
 
 // CorrelationPayload 是相关性报告体。
 // 口径 frozen：Pearson、按名字排序、截断到最短、对角 1.0。
+// 滚动字段只在滚动判定模式下出现（omitempty），旧报告体与旧响应逐字节不变。
 type CorrelationPayload struct {
-	Strategies   []string    `json:"strategies"`
-	Correlations [][]float64 `json:"correlations"`
+	Strategies    []string        `json:"strategies"`
+	Correlations  [][]float64     `json:"correlations"`
+	Rolling       []RollingWindow `json:"rolling,omitempty"`
+	MaxCorr       *float64        `json:"max_corr,omitempty"`
+	Pass          *bool           `json:"pass,omitempty"`
+	MethodVersion string          `json:"method_version,omitempty"`
 }
 
 // buildCorrelationPayload 计算两两 Pearson 相关。
@@ -39,31 +53,9 @@ func buildCorrelationPayload(ids []string, results map[string]*BacktestResponse)
 	strategies := append([]string(nil), ids...)
 	sort.Strings(strategies)
 
-	returnsByStrategy := make(map[string][]float64, len(strategies))
-	minLen := -1
-	for _, id := range strategies {
-		resp, ok := results[id]
-		if !ok || resp == nil {
-			return CorrelationPayload{}, fmt.Errorf("%w: %s", ErrRunNotFound, id)
-		}
-		if err := requireResult(resp); err != nil {
-			return CorrelationPayload{}, err
-		}
-		values := make([]float64, 0, len(resp.PortfolioValues))
-		for _, pv := range resp.PortfolioValues {
-			values = append(values, pv.TotalValue)
-		}
-		if len(values) < MinEquityPoints {
-			return CorrelationPayload{}, &IncompleteError{
-				Missing: "equity_curve",
-				Detail:  fmt.Sprintf("run %s (need >= %d points)", id, MinEquityPoints),
-			}
-		}
-		rets := equityToReturns(values)
-		returnsByStrategy[id] = rets
-		if minLen < 0 || len(rets) < minLen {
-			minLen = len(rets)
-		}
+	returnsByStrategy, minLen, err := prepareReturns(strategies, results)
+	if err != nil {
+		return CorrelationPayload{}, err
 	}
 
 	n := len(strategies)
@@ -85,6 +77,46 @@ func buildCorrelationPayload(ids []string, results map[string]*BacktestResponse)
 		}
 	}
 	return CorrelationPayload{Strategies: strategies, Correlations: matrix}, nil
+}
+
+// prepareReturns 把每个 run 的净值曲线转成收益序列，并返回截断到最短后的长度。
+// 任一 run 不可用 / 点数不足即整体拒绝（不返回半份输入）。
+func prepareReturns(ids []string, results map[string]*BacktestResponse) (map[string][]float64, int, error) {
+	returns := make(map[string][]float64, len(ids))
+	minLen := -1
+	for _, id := range ids {
+		resp, ok := results[id]
+		if !ok || resp == nil {
+			return nil, 0, fmt.Errorf("%w: %s", ErrRunNotFound, id)
+		}
+		if err := requireResult(resp); err != nil {
+			return nil, 0, err
+		}
+		rets, err := equityReturns(resp, id)
+		if err != nil {
+			return nil, 0, err
+		}
+		returns[id] = rets
+		if minLen < 0 || len(rets) < minLen {
+			minLen = len(rets)
+		}
+	}
+	return returns, minLen, nil
+}
+
+// equityReturns 取净值序列并转成收益；点数不足 MinEquityPoints 即拒算。
+func equityReturns(resp *BacktestResponse, id string) ([]float64, error) {
+	values := make([]float64, 0, len(resp.PortfolioValues))
+	for _, pv := range resp.PortfolioValues {
+		values = append(values, pv.TotalValue)
+	}
+	if len(values) < MinEquityPoints {
+		return nil, &IncompleteError{
+			Missing: "equity_curve",
+			Detail:  fmt.Sprintf("run %s (need >= %d points)", id, MinEquityPoints),
+		}
+	}
+	return equityToReturns(values), nil
 }
 
 // equityToReturns 把净值曲线转成简单收益；前值为 0 ⇒ 该点收益按 0（与 core 同口径）。

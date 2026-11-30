@@ -125,6 +125,36 @@ func TestBuildCorrelationRejectsDegenerateSeries(t *testing.T) {
 	}
 }
 
+func TestBuildCorrelationGuardsInputs(t *testing.T) {
+	results := map[string]*BacktestResponse{
+		"a": curveResult("a", alternatingReturns(35)),
+		"b": curveResult("b", alternatingReturns(35)),
+	}
+	// 缺 run ⇒ 404 语义（不返回部分矩阵）
+	if _, err := buildCorrelationPayload([]string{"a", "missing"}, results); !errors.Is(err, ErrRunNotFound) {
+		t.Fatalf("missing result: want ErrRunNotFound, got %v", err)
+	}
+	// 超过上限
+	tooMany := make([]string, 0, MaxCorrelationIDs+1)
+	for i := 0; i <= MaxCorrelationIDs; i++ {
+		tooMany = append(tooMany, fmt.Sprintf("r%d", i))
+	}
+	if _, err := buildCorrelationPayload(tooMany, results); !errors.Is(err, ErrInvalidParams) {
+		t.Fatalf("too many ids: want ErrInvalidParams, got %v", err)
+	}
+}
+
+func TestBuildCorrelationRejectsInvalidResult(t *testing.T) {
+	results := map[string]*BacktestResponse{
+		"a":   curveResult("a", alternatingReturns(35)),
+		"bad": {Status: ResultInvalid, InvalidReasons: []string{"garbage_metric"}},
+	}
+	var invalid *InvalidReasonsError
+	if _, err := buildCorrelationPayload([]string{"a", "bad"}, results); !errors.As(err, &invalid) {
+		t.Fatalf("invalid result: want InvalidReasonsError, got %v", err)
+	}
+}
+
 func TestServiceCorrelationFailClosed(t *testing.T) {
 	results := map[string]*BacktestResponse{
 		"a":   curveResult("a", alternatingReturns(35)),
@@ -134,31 +164,31 @@ func TestServiceCorrelationFailClosed(t *testing.T) {
 	reader := &fakeReader{results: results}
 	svc := newTestService(t, Options{Results: reader})
 
-	if _, err := svc.Correlation(t.Context(), []string{"a"}); !errors.Is(err, ErrInvalidParams) {
+	if _, err := svc.Correlation(t.Context(), CorrelationRequest{RunIDs: []string{"a"}}); !errors.Is(err, ErrInvalidParams) {
 		t.Fatalf("single id: want ErrInvalidParams, got %v", err)
 	}
 	// 去重后只剩 1 个
-	if _, err := svc.Correlation(t.Context(), []string{"a", "a"}); !errors.Is(err, ErrInvalidParams) {
+	if _, err := svc.Correlation(t.Context(), CorrelationRequest{RunIDs: []string{"a", "a"}}); !errors.Is(err, ErrInvalidParams) {
 		t.Fatalf("dedupe: want ErrInvalidParams, got %v", err)
 	}
 	tooMany := make([]string, 0, MaxCorrelationIDs+1)
 	for i := 0; i <= MaxCorrelationIDs; i++ {
 		tooMany = append(tooMany, fmt.Sprintf("r%d", i))
 	}
-	if _, err := svc.Correlation(t.Context(), tooMany); !errors.Is(err, ErrInvalidParams) {
+	if _, err := svc.Correlation(t.Context(), CorrelationRequest{RunIDs: tooMany}); !errors.Is(err, ErrInvalidParams) {
 		t.Fatalf("too many: want ErrInvalidParams, got %v", err)
 	}
 
 	// 任一 run 不存在 / invalid ⇒ 整体拒绝，不返回部分矩阵
-	_, err := svc.Correlation(t.Context(), []string{"a", "missing"})
+	_, err := svc.Correlation(t.Context(), CorrelationRequest{RunIDs: []string{"a", "missing"}})
 	if !errors.Is(err, ErrRunNotFound) {
 		t.Fatalf("missing run: want ErrRunNotFound, got %v", err)
 	}
 	var invalid *InvalidReasonsError
-	if _, err := svc.Correlation(t.Context(), []string{"a", "bad"}); !errors.As(err, &invalid) {
+	if _, err := svc.Correlation(t.Context(), CorrelationRequest{RunIDs: []string{"a", "bad"}}); !errors.As(err, &invalid) {
 		t.Fatalf("invalid run: want InvalidReasonsError, got %v", err)
 	}
-	if _, err := svc.Correlation(t.Context(), []string{"a", "b"}); err != nil {
+	if _, err := svc.Correlation(t.Context(), CorrelationRequest{RunIDs: []string{"a", "b"}}); err != nil {
 		t.Fatalf("valid runs: %v", err)
 	}
 }

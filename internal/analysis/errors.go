@@ -20,6 +20,9 @@ var (
 	ErrSeedRequired             = errors.New("seed required")
 	ErrInvalidParams            = errors.New("invalid params")
 	ErrDependencyUnavailable    = errors.New("dependency unavailable")
+	// ErrInsufficientSample 是滚动相关性有效样本不足（< 最小有效样本 / < 窗口），
+	// 必须 fail-visible，不得回落成「默认通过」。
+	ErrInsufficientSample = errors.New("insufficient sample")
 	// ErrSensitivityParentNotFound 是父作业不存在（终态失败，不是可重试的部署问题）。
 	ErrSensitivityParentNotFound = errors.New("sensitivity parent job not found")
 )
