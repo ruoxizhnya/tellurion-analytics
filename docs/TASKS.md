@@ -29,7 +29,67 @@ verified-by: 2026-11-30 K7 重开条件复核（不成立：RegisterBenchmark �
 
 #### 2026-11-30 v2.0 门禁任务单（已收口）
 
-> 来源：`tellurion-docs:docs/design/v2-0-target-architecture.md` §4/§6。`ANALYTICS-V2-P1C-ROLLING-CORRELATION` 已于 2026-11-30 ✅（commit `4e4eaee`，原文与施工记录见归档「2026-11-30 收口」节）。本仓 v2 暂无可开工的 ⬜/🔶 单。
+> 来源：`tellurion-docs:docs/design/v2-0-target-architecture.md` §4/§6。`ANALYTICS-V2-P1C-ROLLING-CORRELATION` 已于 2026-11-30 ✅（commit `4e4eaee`，原文与施工记录见归档「2026-11-30 收口」节）。
+
+#### 2026-12-01 v2.0 W3 · analytics 侧施工单
+
+> 来源：`tellurion-docs:docs/design/v2-0-implementation-design.md` §2.2 W3 施工单与 §3 验收矩阵。顺序按该节依赖（TCA → V-24 → V-25 → V-26 → V-05.P3），组内串行、一单/一点一个 commit。
+>
+> 跨仓腿（本轮不在本仓做，报告里显式标未覆盖）：`I-V37.P4` → `tellurion:pkg/marketimpact` 成本假设包审批；`I-V24.P6` → `tellurion-orchestration:internal/plan`；`I-V25.P1/P2/P6` → `tellurion-strategy:internal/asset` / `tellurion:pkg/backtest`；`I-V25.P4` → `tellurion-orchestration:internal/queue`；`I-V26.P6` 的消费腿 → `tellurion:pkg/risk`。
+
+##### ANALYTICS-V2-EVIDENCE-GATE · v2 证据门禁接入 [P1] ✅ 2026-12-01
+
+- **① 目标**：让设计 §3 对 analytics 的「统计类验收 = 报告产物 + 门禁」真正可失败，而不是 `go test -run TestV2Evidence` 在用例不存在时以「无匹配用例」exit 0 空跑变绿。
+- **② 上下文**：core / data / risk 三仓已有 `internal/repoguard` 的 `TestV2Evidence`（R-A~R-G），本仓此前没有 `internal/repoguard`，§3 多条 analytics 行标「门禁未建」。
+- **③ 要求**：照搬三仓同源规则与 `reports/v2/COVERAGE.md` + `COVERAGE.d/` 结构，不自创判定；登记按会话拆文件。
+- **④ 约束与非目标**：不改门禁规则；新增 E-ID 目录后必须同时补产物与 `mutation.log`（R-B/R-D/R-E）。
+- **⑤ 验收**：`go test ./internal/repoguard -run TestV2Evidence -v` → exit 0；破坏验证在独立 worktree 做并留 `reports/v2/<E-ID>/mutation.log`。
+- **⑥ 边界**：`internal/repoguard/**` 只做门禁，不放生产逻辑。
+
+##### ANALYTICS-V2-W3-TCA · 交易成本分析 [P1] ⬜
+
+- **① 目标**：消费 core 权威账本的逐笔分解，产出按标的/时段/算法/规模的聚合、冲击/时机/费用归因、改进前后对照与月度章节。
+- **② 上下文**：本仓无 `tca.go`；`attribution.go` 只有因子/Brinson；core 侧 `pkg/ledger` 的 `DecomposeSlippage`（I-V17.P3）已落，`SlippageDecomposition` 的 wire 字段为 `arrival_price/total_bps/fee_bps/timing_bps/impact_bps/residual_bps/*_known/undetermined`。
+- **③ 要求**：`internal/analysis/tca.go` 新建 `TCARecord`（core wire 的只读镜像，**不 import core**）与 `BuildTCAReport`；分解缺失/不平走「不可判定 + 残差报告」，**不重算** bps（ADR-048 D4）；`report.go` 增月度 TCA 章节与改进前后对照。
+- **④ 约束与非目标**：不重算逐笔分解；不写上游表；`I-V37.P4`（core `pkg/marketimpact` 成本包审批）不在本仓。
+- **⑤ 验收**：`go test ./internal/analysis -run TestTCAPipeline -v`、`-run TestTCAAttribution -v`、`-run TestTCAImprovement -v`；产物 `reports/v2/E-V37-1/tca.md`、`reports/v2/E-V37-2/tca.md` + metrics.json、`reports/v2/E-V37-3/improvement.md`。
+- **⑥ 边界**：本仓只做聚合与报告；逐笔分解与回灌审批分别归 core 账本与 risk。
+
+##### ANALYTICS-V2-W3-PLATEAU · 参数高原与 PBO [P1] ⬜
+
+- **① 目标**：网格预注册、邻域统计、拒绝孤立尖峰、PBO/CSCV、OOS 相关性联动。
+- **② 上下文**：只有 `sensitivity.go` 的网格展开；无 `plateau.go` / `pbo.go`。
+- **③ 要求**：`internal/analysis/plateau.go`（`ParameterGrid` 预注册 + 均值/方差/最差分位/胜率/换手 + 热力图 + 选择规则 + OOS 相关性）、`internal/analysis/pbo.go`（CSCV PBO）。
+- **④ 约束与非目标**：网格未声明拒绝评估；PBO 超阈值不晋级；`I-V24.P6`（orch 预算/缓存）不在本仓。
+- **⑤ 验收**：`-run TestPlateauGrid`、`-run TestPlateauSelect`、`-run TestPlateauOOS`；产物 `reports/v2/E-V24-1/plateau-map.md`、`E-V24-2/plateau.md`、`E-V24-3/pbo.md`、`E-V24-4/plateau-oos.md`。
+- **⑥ 边界**：本仓只做统计与判定；回测执行与预算归 orchestration。
+
+##### ANALYTICS-V2-W3-SHADOW · 预注册指标与影子增量 [P1] ⬜
+
+- **① 目标**：影子对照的 analytics 腿——预注册主/约束指标（带 `metric_caliber_id`，事后改拒绝）与 ΔSharpe/ΔMaxDD/ΔTurnover/容量 + CI 报告。
+- **② 上下文**：`benchmark.go:67` 有基准负载但无指标注册；本仓无 `shadow.go`；基线身份/口径锁定/晋级门禁分别在 strategy / core / strategy。
+- **③ 要求**：`benchmark.go` 增预注册指标表与封存校验（改公式 = 新 `metric_caliber_id`，ADR-048 D3）；新建 `shadow.go` 出增量与 CI；无 CI 视为报告不完整。
+- **④ 约束与非目标**：不实现影子任务调度（`I-V25.P4` 归 orch）、不实现基线身份与晋级门禁（`I-V25.P1/P2/P6`）。
+- **⑤ 验收**：`-run TestPreRegisteredMetrics`、`-run TestShadowDelta`；产物 `reports/v2/E-V25-2/delta.md` + metrics.json。
+- **⑥ 边界**：本仓只出对照报告；采纳/晋级由 strategy 门禁记录裁决。
+
+##### ANALYTICS-V2-W3-SLICES · 分行情归因 [P1] ⬜
+
+- **① 目标**：切片定义版本化、按切片出指标与 CI、小样本纪律、行业/风格/成本分解与残差、标准报告切片章节与交易清单、切片结果落证据供 V-38 消费。
+- **② 上下文**：`attribution.go` 有因子/Brinson、`metrics.go:70` 有全局指标、`stats.go:18` 有样本标准差、`report.go:17` 有报告 ID、`export.go` 有 HTML/CSV；无切片定义。
+- **③ 要求**：`SliceDefinition`（波动分位/趋势/流动性/regime，版本化，缺失拒绝出报告）；按切片输出收益/回撤/胜率/换手/暴露/样本量/CI；小样本标「不可判定」；分解不平出残差报告；报告必须带交易清单。
+- **④ 约束与非目标**：`I-V26.P6` 的 `pkg/risk` 消费腿不在本仓；不另立指标口径（ADR-048 D1）。
+- **⑤ 验收**：`-run TestSliceDefinition`、`-run TestSmallSample`、`-run TestAttributionBreakdown`、`-run TestSliceReport`；产物 `reports/v2/E-V26-1/slices.md`、`E-V26-2/small-sample.md`、`E-V26-3/reviewable.md`。
+- **⑥ 边界**：本仓出切片证据；必亏环境识别与消费归 V-38 / core `pkg/risk`。
+
+##### ANALYTICS-V2-W3-CONTRIBUTION · 边际贡献评估 [P1] ⬜
+
+- **① 目标**：评估数据源/因子的边际贡献（IC / Sharpe / 回撤 / 换手 + CI），样本不足标「不可判定」。
+- **② 上下文**：本仓无 `contribution.go`；`benchmark.go`/`report.go`/`stats.go` 可复用。
+- **③ 要求**：`internal/analysis/contribution.go` 新建 `EvaluateContribution`：给「有/无该数据源」两组收益与因子值，出 Δ 指标与置信区间；样本不足显式不可判定。
+- **④ 约束与非目标**：不重算 core 权威净值/回撤/Sharpe 定义（ADR-048 D1，本仓是参考实现，须标 `metric_caliber_id`）；不做数据采集。
+- **⑤ 验收**：`go test ./internal/analysis -run TestContribution -v`；产物 `reports/v2/E-V05-2/contribution.md` + metrics.json。
+- **⑥ 边界**：本仓只做评估；数据接入与目录归 data。
 >
 > **不立项**：Block Bootstrap / 其他带 `seed` 的压力检验 —— 仅在**启动动态路由时**增加（目标 §6 P2a），且需「动态选包、隐私、校准与回退」ADR Accepted（目标 §9，**2026-11-30 口径：未起草——该 ADR 已被判定「不起草」并入触发式登记，立项条件 = `CORE-V2-P2A-MONITOR-WIRING` ✅ 且有可复核校准证据**）。今天立单会变成无消费者的实现。
 
