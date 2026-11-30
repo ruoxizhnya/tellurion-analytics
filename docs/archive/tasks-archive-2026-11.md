@@ -20,6 +20,7 @@
 | X-DEP-BUMP-CONSUMERS | 消费方依赖抬升（kit v0.5.0 / go 1.26.11）+ govulncheck 门 | 2026-11-12 | `19a2246`（pin）、回补见本条 | [施工记录](#X-DEP-BUMP-CONSUMERS) |
 | ANALYTICS-CI-GATES | CI 起 PG 16 + 覆盖率门（库侧 9 条 SKIP→PASS；实测 77.1% → 门 72%） | 2026-11-13 | 见本条 | [原文与施工记录](#ANALYTICS-CI-GATES) |
 | AN-SERVICE-PROBE-NAME | `SERVICE.md` 探针名 `/health` → `/healthz`（+ runbook 一处现状陈述） | 2026-11-13 | 见本条 | [原文与施工记录](#AN-SERVICE-PROBE-NAME) |
+| ANALYTICS-V2-P1C-ROLLING-CORRELATION | 新策略与已有策略集的滚动相关性判定（v2 门禁 P1c） | 2026-11-30 | `4e4eaee` | [原文与施工记录](#ANALYTICS-V2-P1C-ROLLING-CORRELATION) |
 
 ---
 
@@ -659,3 +660,32 @@ PG / 真进程腿逐条实跑（PASS，非 skip）：
 - **⑥ 边界**：`tellurion-analytics/SERVICE.md`。
 
 **施工记录（2026-11-13）**：`SERVICE.md:80` 改 `GET /healthz`（注明规范名来自代码 `healthzPath`、容器 `HEALTHCHECK` 消费），`:100` 排障首步同步改 `/healthz`；全文扫描另发现 `docs/runbook.md:236` 的现状陈述写 `/health`，一并改 `/healthz`。归档文件里的历史记录保留原样。复核：`SERVICE.md` 对 `GET /health` 0 命中；活跃文档中仅剩本单原文（已随本节入归档）与历史归档出现旧名。未改代码与 `api-schema.md`。
+
+---
+
+## 2026-11-30 收口
+
+<a id="ANALYTICS-V2-P1C-ROLLING-CORRELATION"></a>
+### ANALYTICS-V2-P1C-ROLLING-CORRELATION · 新策略与已有策略集的滚动相关性判定 [P1] ✅（2026-11-30）
+
+> 档 5（v2 门禁）· 来源：v2 目标 §6 P1c「新增策略与已有策略滚动相关性 `< 0.5`」· 裁决：ODR-075 D3 · 依赖：无
+
+- **① 目标**：给 P1c 出口一个机器可判定的入口：新策略与已有策略集的滚动相关性 `< 0.5`，判据可复算。
+- **② 上下文（实测）**：本仓**已有** `POST /api/analysis/correlation`（`internal/httpapi/api.go:69`、`internal/analysis/correlation.go:15-36`：入参 `run_ids`、输出两两 Pearson 矩阵、任一 run 不可用整体拒绝）——缺的只是**滚动窗口、阈值结论与「已有策略集」的显式化**，不是缺统计引擎。orchestration 侧不解释结果（`tellurion-orchestration:internal/plan/plan.go:3-12`）。
+- **③ 裁决结论（2026-11-30，ODR-075 D3）**：**归本仓**。理由贴 v2 边界：analytics = 只读参考与压力分析、不接管生产结果（§2/§4）；orchestration = 只调度、不解释结果（§4），把判定放调度侧会违反它自己的边界条款并引入统计依赖。
+  - **接口边界（扩既有端点，不新造端点族）**：请求加 `baseline_run_ids` / `candidate_run_id` / `window` / `threshold`；响应加 `rolling[]` / `max_corr` / `pass` / `method_version`。`baseline_run_ids` 由调用方显式传入（取自 strategy 资产面已 promoted 的 V1 与在册策略对应的 run），本仓不跨仓查资产库或 run 表。
+  - **决定权不在本仓**：`pass` 只是**机器证据**；采用/拒绝是门禁记录的决定（`tellurion:docs/TASKS.md` 与 ODR），服务不拥有人工决策权（目标 §7.1）。
+  - **明确不做**：不做策略选包、不改回测结果、不接管 core 指标；不引 `seed` 随机过程。
+- **④ 要求**：滚动口径**初始默认**= 窗口 60 个交易日 / 步长 20 / 最小有效样本 40（不足即 `insufficient_sample`，不返回默认通过）；`method_version` 形如 `rolling-pearson.v1`，任何参数调整都必须升版本并回传；输入不足或 run 不可用一律 fail-visible（4xx，不返回空矩阵）。
+- **⑤ 验收**（可机械执行）：① `go test ./internal/analysis -run 'TestRollingCorrelation_HighPairFails|TestRollingCorrelation_LowPairPasses|TestRollingCorrelation_InsufficientSample' -count=1` PASS（高相关对 → `pass=false`；低相关对 → `pass=true`；样本不足 → 错误码）；② `go test ./internal/httpapi -run TestCorrelation_RollingPayload -count=1` PASS（响应含 `rolling[]`、`max_corr`、`pass`、`method_version`，且 `baseline_run_ids` 缺省时 400）；③ 破坏验证：把阈值临时改成 0.99 ⇒ 低相关对用例红；把 `method_version` 去掉 ⇒ ② 红；④ 复算一致性：同输入两次调用 `rolling[]` 逐元素相等。
+- **⑥ 边界**：统计口径与判定入口在本仓；策略集清单归 `tellurion-strategy` 资产面；调度与证据坐标归 `tellurion-orchestration`（只调用 `pass` 存证、不解释其业务含义）；退市标的腿归 `tellurion`（`CORE-V2-P1C-DELISTED-UNIVERSE`）。
+
+**施工记录（2026-11-30，commit `4e4eaee`）**：
+
+- **实现**：`internal/analysis/rolling.go`（口径常量 `DefaultCorrelationWindow=60` / `RollingStep=20` / `MinRollingSamples=40` / `DefaultRollingThreshold=0.5` / `RollingMethodVersion="rolling-pearson.v1"`、请求校验归一化、`attachRollingSection` 滚动窗口与 `max_corr` / `pass`）；`correlation.go` 抽出 `prepareReturns` / `equityReturns` 供矩阵与滚动共用；`service.go` 的 `Correlation(ctx, CorrelationRequest)` 接收整份请求（滚动参数进 `params_hash`，纯矩阵模式哈希形状与旧实现一致）；`errors.go` 新增 `ErrInsufficientSample`；`httpapi/api.go` 的 `classify` 映射 `409 insufficient_sample`。滚动模式 `run_ids` 可省略（矩阵取基线与候选并集），`baseline_run_ids` 缺省 / `candidate_run_id` 缺省 / candidate 混入基线 / 阈值越界 ⇒ 400。
+- **文档**：`api-schema.md` §1 端点行、§2 词表（`insufficient_sample`）、§3 幂等（滚动参数进 `params_hash`、旧哈希不变）与滚动判定口径小节；`ARCHITECTURE.md` §9.4 correlation 行、§9.6 滚动口径版本策略、§10 P1c 标已落；`dataflow.md` 同步链路与 §4 第 9 条不变量。
+- **判据怎么验**：① 三条验收用例 PASS（高相关 `pass=false`、正交对 `pass=true`、样本不足 `ErrInsufficientSample`）；另补 `MidPairThresholdDecides`（窗口相关 0.6：默认阈值 `pass=false`、放宽到 0.7 `pass=true`）钉住阈值分支；`MultipleBaselines` / `DegenerateWindow` / `RollingRunTooShort` / `RequestValidation` 覆盖多基线、窗口退化、点数不足与参数校验。② `TestCorrelation_RollingPayload` 断言响应含四个新字段、`baseline_run_ids` 缺省 400、样本不足 409 `insufficient_sample`，并重复提交核对 `rolling[]` 复算一致。
+- **覆盖率（本机隔离 PG 库 `tellurion_analytics_test`，非部署库；`-p 1`）**：`internal/analysis` **81.1%**、`internal/httpapi` **86.8%**、total **78.7%**（CI 门 72%，基线 77.1%）；按 diff 统计新增语句 **111/111 = 100%**。
+- **破坏验证（真做真还原，SHA256 校验）**：`DefaultRollingThreshold 0.5 → 0.99` ⇒ `TestRollingCorrelation_MidPairThresholdDecides` 红；删 `payload.MethodVersion = RollingMethodVersion` ⇒ `TestRollingCorrelation_HighPairFails` 与 `TestCorrelation_RollingPayload` 红；`rolling.go` 从备份逐字节还原（SHA256 `7F090F3D…B101` 前后一致）后全绿。注：阈值升到 0.99 不会翻转「相关 0」的用例（0 仍小于 0.99），故以 0.6 的中等相关对作为阈值绊线，语义等价且真能红。
+- **门禁**：`gofmt -l .` 无输出；`go build ./... && go vet ./...` 全绿；`go test -p 1 ./... -count=1`（带 DSN）4 包全 ok。
+- **边界**：只动本仓；未跨仓查资产库 / run 表，`baseline_run_ids` 由调用方显式传入。
