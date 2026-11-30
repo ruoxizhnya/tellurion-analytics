@@ -46,7 +46,7 @@ verified-by: 2026-11-30 K7 重开条件复核（不成立：RegisterBenchmark �
 - **⑤ 验收**：`go test ./internal/repoguard -run TestV2Evidence -v` → exit 0；破坏验证在独立 worktree 做并留 `reports/v2/<E-ID>/mutation.log`。
 - **⑥ 边界**：`internal/repoguard/**` 只做门禁，不放生产逻辑。
 
-##### ANALYTICS-V2-W3-TCA · 交易成本分析 [P1] ⬜
+##### ANALYTICS-V2-W3-TCA · 交易成本分析 [P1] 🔶
 
 - **① 目标**：消费 core 权威账本的逐笔分解，产出按标的/时段/算法/规模的聚合、冲击/时机/费用归因、改进前后对照与月度章节。
 - **② 上下文**：本仓无 `tca.go`；`attribution.go` 只有因子/Brinson；core 侧 `pkg/ledger` 的 `DecomposeSlippage`（I-V17.P3）已落，`SlippageDecomposition` 的 wire 字段为 `arrival_price/total_bps/fee_bps/timing_bps/impact_bps/residual_bps/*_known/undetermined`。
