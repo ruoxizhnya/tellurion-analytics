@@ -1,0 +1,17 @@
+{
+  "after_fills": 14,
+  "after_total_bps": 19.883116883116884,
+  "after_usable": 13,
+  "before_fills": 14,
+  "before_total_bps": 22.883116883116884,
+  "before_usable": 13,
+  "caliber": "tca.notional-weighted.v1",
+  "delta_fee_bps": 0,
+  "delta_impact_bps": 0,
+  "delta_residual_bps": 0,
+  "delta_timing_bps": -3,
+  "delta_total_bps": -3,
+  "eid": "E-V37-3",
+  "min_samples": 5,
+  "verdict": "improved"
+}

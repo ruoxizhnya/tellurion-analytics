@@ -9,3 +9,4 @@
 
 - `E-V37-1` — TCA 逐笔流水线与分解归因（I-V37.P1/P3）：同目录 `tca.md`（实测数字与逐笔明细）+ `metrics.json`（同一次计算的指标）+ `mutation.log`（改坏/还原证据）。外仓腿：无（逐笔分解提供方 `tellurion:pkg/ledger` 已落账，本仓只消费）。
 - `E-V37-2` — TCA 聚合与月度报告（I-V37.P2/P6）：同目录 `tca.md`（多维聚合 + 按日聚合 + 高滑点标的）+ `metrics.json` + `mutation.log`。外仓腿：无。
+- `E-V37-3` — TCA 改进前后对照（I-V37.P5）：同目录 `improvement.md`（前后对照与 verdict）+ `metrics.json` + `mutation.log`。外仓腿归属：`tellurion:pkg/marketimpact` + `tellurion-risk`（`I-V37.P4` 成本假设包版本化与审批，本仓不实现回灌）。

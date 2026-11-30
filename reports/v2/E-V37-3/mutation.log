@@ -1,0 +1,41 @@
+# E-V37-3 破坏验证日志（I-V37.P5 改进前后对照）
+
+依据：设计 §3 E-V37-3 行（`[R]`：`reports/v2/E-V37-3/improvement.md` + 门禁；失败条件「无前后对照」）。
+外仓腿：`I-V37.P4`（回灌与审批）归 core `pkg/marketimpact` / risk，本日志不覆盖。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿，全程在 `%TEMP%` 副本（`$env:TEMP\an-mut`）里做。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis -run "TestTCAImprovement" -count=1
+ok  	tellurion-analytics/internal/analysis	0.067s
+exit 0
+```
+
+## 破坏 1：去掉样本不足的拒绝（小样本也给改进方向）
+
+文件：`internal/analysis/tca_report.go`
+原始 SHA256：`6A5FAE7A0FB64C95422735E9D1D80DCCA2F4ED16808BA3AA26A4ABC3D1363FB9`
+
+改坏点：`CompareTCA` 里
+`if before.Summary.Usable < MinTCASamples || after.Summary.Usable < MinTCASamples {` 改成 `if false {`
+（= 3 笔样本也敢出「改进」结论）。
+
+```
+$ go test ./internal/analysis -run "TestTCAImprovement" -count=1
+--- FAIL: TestTCAImprovement (0.00s)
+    tca_improvement_test.go:98: 前侧样本不足必须拒绝
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.069s
+exit 1
+```
+
+还原：把仓内 `internal/analysis/tca_report.go` 原样拷回副本
+还原后 SHA256：`6A5FAE7A0FB64C95422735E9D1D80DCCA2F4ED16808BA3AA26A4ABC3D1363FB9`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis -run "TestTCAImprovement" -count=1
+ok  	tellurion-analytics/internal/analysis	0.068s
+exit 0
+```
