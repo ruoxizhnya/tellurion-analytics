@@ -1,0 +1,15 @@
+{
+  "caliber": "plateau.neighborhood.v1",
+  "eid": "E-V24-2",
+  "grid_id": "grid-ma-cross-v1",
+  "min_samples": 5,
+  "plateau_accepted": true,
+  "plateau_center_sharpe": 1.4,
+  "plateau_neighbor_mean": 0.8125000000000001,
+  "plateau_overall_median": 0.8,
+  "spike_accepted": false,
+  "spike_center_sharpe": 2.5,
+  "spike_neighbor_mean": 0.31749999999999995,
+  "spike_overall_median": 0.35,
+  "undetermined_verdict": "undetermined"
+}

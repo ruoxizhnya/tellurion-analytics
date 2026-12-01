@@ -13,27 +13,19 @@ import (
 )
 
 // plateauPoints 是 3×3 网格上的实测指标（中心 1.4 为峰，周围 0.5~1.2 成片）。
+// 顺序固定为网格展开顺序：证据产物要逐字节可复现，不能依赖 map 迭代序。
 func plateauPoints() []PlateauPoint {
-	values := map[string]struct {
-		sharpe   float64
-		turnover float64
-		win      float64
-	}{
-		"lookback=5|threshold=0.1":  {0.8, 0.35, 0.52},
-		"lookback=5|threshold=0.2":  {0.9, 0.33, 0.55},
-		"lookback=5|threshold=0.3":  {0.7, 0.30, 0.50},
-		"lookback=10|threshold=0.1": {1.2, 0.40, 0.58},
-		"lookback=10|threshold=0.2": {1.4, 0.38, 0.60},
-		"lookback=10|threshold=0.3": {1.1, 0.36, 0.57},
-		"lookback=20|threshold=0.1": {0.6, 0.25, 0.49},
-		"lookback=20|threshold=0.2": {0.7, 0.24, 0.51},
-		"lookback=20|threshold=0.3": {0.5, 0.22, 0.47},
+	return []PlateauPoint{
+		{Key: "lookback=5|threshold=0.1", Sharpe: 0.8, Turnover: 0.35, WinRate: 0.52, Evaluated: true},
+		{Key: "lookback=5|threshold=0.2", Sharpe: 0.9, Turnover: 0.33, WinRate: 0.55, Evaluated: true},
+		{Key: "lookback=5|threshold=0.3", Sharpe: 0.7, Turnover: 0.30, WinRate: 0.50, Evaluated: true},
+		{Key: "lookback=10|threshold=0.1", Sharpe: 1.2, Turnover: 0.40, WinRate: 0.58, Evaluated: true},
+		{Key: "lookback=10|threshold=0.2", Sharpe: 1.4, Turnover: 0.38, WinRate: 0.60, Evaluated: true},
+		{Key: "lookback=10|threshold=0.3", Sharpe: 1.1, Turnover: 0.36, WinRate: 0.57, Evaluated: true},
+		{Key: "lookback=20|threshold=0.1", Sharpe: 0.6, Turnover: 0.25, WinRate: 0.49, Evaluated: true},
+		{Key: "lookback=20|threshold=0.2", Sharpe: 0.7, Turnover: 0.24, WinRate: 0.51, Evaluated: true},
+		{Key: "lookback=20|threshold=0.3", Sharpe: 0.5, Turnover: 0.22, WinRate: 0.47, Evaluated: true},
 	}
-	out := make([]PlateauPoint, 0, len(values))
-	for key, v := range values {
-		out = append(out, PlateauPoint{Key: key, Sharpe: v.sharpe, Turnover: v.turnover, WinRate: v.win, Evaluated: true})
-	}
-	return out
 }
 
 func TestPlateauNeighborhood(t *testing.T) {

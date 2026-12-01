@@ -11,3 +11,4 @@
 - `E-V37-2` — TCA 聚合与月度报告（I-V37.P2/P6）：同目录 `tca.md`（多维聚合 + 按日聚合 + 高滑点标的）+ `metrics.json` + `mutation.log`。外仓腿：无。
 - `E-V37-3` — TCA 改进前后对照（I-V37.P5）：同目录 `improvement.md`（前后对照与 verdict）+ `metrics.json` + `mutation.log`。外仓腿归属：`tellurion:pkg/marketimpact` + `tellurion-risk`（`I-V37.P4` 成本假设包版本化与审批，本仓不实现回灌）。
 - `E-V24-1` — 参数高原热力图与邻域统计（I-V24.P1/P2）：同目录 `plateau-map.md`（3×3 热力图 + 邻域统计）+ `metrics.json` + `mutation.log`。外仓腿：无。
+- `E-V24-2` — 参数高原选择规则（I-V24.P3）：同目录 `plateau.md`（成片高原/孤立尖峰/样本不足三种形态的 verdict 与拒绝理由）+ `metrics.json` + `mutation.log`。外仓腿：无。

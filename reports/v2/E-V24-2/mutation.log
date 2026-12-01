@@ -1,0 +1,39 @@
+# E-V24-2 破坏验证日志（I-V24.P3 选择规则）
+
+依据：设计 §3 E-V24-2 行（`[R]`：`reports/v2/E-V24-2/plateau.md` + 门禁；失败条件「孤立尖峰被选」）。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿，全程在 `%TEMP%` 副本（`$env:TEMP\an-mut`）里做。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis -run "TestPlateauSelect" -count=1
+ok  	tellurion-analytics/internal/analysis	0.070s
+exit 0
+```
+
+## 破坏 1：把「邻域低于中位数」判定翻向（孤立尖峰会通过）
+
+文件：`internal/analysis/plateau.go`
+原始 SHA256：`059E46F9E443B65B9F46FEDB3F497E4A3D91249C3483C1ED8180687E7C35CC72`
+
+改坏点：`case center.Sharpe >= best && out.NeighborMean < out.OverallMedian:` 改成
+`... out.NeighborMean > out.OverallMedian:`（= 把成片高原当尖峰拒、把尖峰当高原收）。
+
+```
+$ go test ./internal/analysis -run "TestPlateauSelect" -count=1
+--- FAIL: TestPlateauSelect (0.00s)
+    plateau_select_test.go:41: 成片高原应接受，got {GridID:grid-ma-cross-v1 CenterKey:lookback=10|threshold=0.2 Accepted:false Verdict:rejected_isolated_spike Reason:该点是全域峰值，但邻域均值 (0.8125) 低于全域中位数 (0.8000)：孤立尖峰不算高原 CenterSharpe:1.4 NeighborMean:0.8125000000000001 OverallMedian:0.8 NeighborhoodUsable:true}
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.093s
+exit 1
+```
+
+还原：把仓内 `internal/analysis/plateau.go` 原样拷回副本
+还原后 SHA256：`059E46F9E443B65B9F46FEDB3F497E4A3D91249C3483C1ED8180687E7C35CC72`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis -run "TestPlateauSelect" -count=1
+ok  	tellurion-analytics/internal/analysis	0.070s
+exit 0
+```
