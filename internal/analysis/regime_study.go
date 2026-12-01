@@ -15,7 +15,11 @@ package analysis
 // （I-V08.P4，`TestRegimeRouting`）——三处均未交付，本文件只实现研究侧，
 // 不 import core、不替 core 造路由。
 
-import "strconv"
+import (
+	"sort"
+	"strconv"
+	"strings"
+)
 
 const (
 	// RegimeStudyCaliberID 是 regime 研究的口径标识。
@@ -119,7 +123,8 @@ func StudyRegimes(in RegimeStudyInput) (RegimeStudyReport, error) {
 	}
 	for _, label := range in.Labels.Labels {
 		if !allowed[label] {
-			return RegimeStudyReport{}, invalidf("regime label %q is not declared in definition %q", label, in.Definition.ID)
+			return RegimeStudyReport{}, invalidf("regime label %q is not declared in definition %q (declared labels: %s)",
+				label, in.Definition.ID, declaredLabelSet(in.Definition.Labels))
 		}
 	}
 	for name, returns := range in.PackReturns {
@@ -135,7 +140,10 @@ func StudyRegimes(in RegimeStudyInput) (RegimeStudyReport, error) {
 		split = int(float64(periods) * in.OOSSplit)
 	}
 
-	selected, oos := regimeOOS(in, split)
+	selected, oos, err := regimeOOS(in, split)
+	if err != nil {
+		return RegimeStudyReport{}, err
+	}
 	report := RegimeStudyReport{
 		Caliber:      RegimeStudyCaliberID,
 		DefinitionID: in.Definition.ID,
@@ -202,14 +210,19 @@ func regimeStability(in RegimeStudyInput, split int) []RegimeStability {
 }
 
 // regimeOOS 用 IS 段选包、在 OOS 段按 regime 路由，给出与规则基线的 ΔSharpe 与区间。
-func regimeOOS(in RegimeStudyInput, split int) (map[string]string, RegimeOOS) {
+//
+// 路由处的取键一律带检查：`selected` 只按 `Definition.Labels` 建键，一旦某期实际标签
+// 不在定义里（例如上游 regime 判定新增了 bull/bear 而定义没登记），必须**显式失败**
+// 并点名缺哪个标签、可选项是哪些——不能落成 `nil[t]` 越界 panic，也不能悄悄回退到
+// 默认包（那会把「参数包缺失」伪装成「用了别的口径」，比崩溃更难发现）。
+func regimeOOS(in RegimeStudyInput, split int) (map[string]string, RegimeOOS, error) {
 	selected := map[string]string{}
 	result := RegimeOOS{}
 	periods := len(in.Labels.Labels)
 	if split < MinRegimeSamples || periods-split < MinRegimeSamples {
 		result.Note = "OOS 样本不足（IS=" + strconv.Itoa(split) + "，OOS=" + strconv.Itoa(periods-split) +
 			"，各需 ≥ " + strconv.Itoa(MinRegimeSamples) + "）：不采用，保留规则基线"
-		return selected, result
+		return selected, result, nil
 	}
 	result.Available = true
 	result.Split = split
@@ -238,22 +251,38 @@ func regimeOOS(in RegimeStudyInput, split int) (map[string]string, RegimeOOS) {
 	routed := make([]float64, 0, periods-split)
 	baseline := make([]float64, 0, periods-split)
 	for t := split; t < periods; t++ {
-		pack := selected[in.Labels.Labels[t]]
-		routed = append(routed, in.PackReturns[pack][t])
+		label := in.Labels.Labels[t]
+		pack, ok := selected[label]
+		if !ok {
+			return nil, RegimeOOS{}, invalidf("regime label %q has no parameter pack routed (declared labels: %s)",
+				label, declaredLabelSet(in.Definition.Labels))
+		}
+		returns, ok := in.PackReturns[pack]
+		if !ok {
+			return nil, RegimeOOS{}, invalidf("regime %q routed to pack %q which is not in pack returns", label, pack)
+		}
+		routed = append(routed, returns[t])
 		baseline = append(baseline, base[t])
 	}
 	ci, err := bootstrapDelta(baseline, routed, sharpeOf, in.Rounds, seedFor("regime:oos"))
 	if err != nil {
 		result.Available = false
 		result.Note = "OOS 区间不可计算（" + err.Error() + "）：不采用，保留规则基线"
-		return selected, result
+		return selected, result, nil
 	}
 	result.RoutedSharpe = sharpeOf(routed)
 	result.BaselineSharpe = sharpeOf(baseline)
 	result.DeltaSharpe = result.RoutedSharpe - result.BaselineSharpe
 	result.CI = ci
 	result.Improved = ci.Lower > 0
-	return selected, result
+	return selected, result, nil
+}
+
+// declaredLabelSet 给出定义登记的可选标签集合（排序后拼接），用于错误信息里点名可选项。
+func declaredLabelSet(labels []string) string {
+	sorted := append([]string(nil), labels...)
+	sort.Strings(sorted)
+	return strings.Join(sorted, ", ")
 }
 
 // collectByLabel 取某个 regime 在 IS（[0, split)）或 OOS（[split, n)）段上的收益。
