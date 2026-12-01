@@ -270,6 +270,6 @@ tellurion-analytics ──(只读)──► core / run（结果）
 
 **边界（合成数据）**：`internal/analysis/stress` 只生成与检验——不读上游、不写任何表、不进 HTTP 路由；合成数据**只许压力与风险边界**，不得进参数选择 / 调优 / 晋级（I-V14.P6 的拒绝点落在请求的用途字段上，不是文档里的一句劝告）。
 
-**挂起（有明确重开条件，`COVERAGE.d/w4-analytics-stress-study.md` 逐条标注）**：`E-V06-2`（真实数据校准报告，落本仓 `process_calibration.go`）消费 kit `I-V06.P1/P2` 的估计器与诊断输出，kit 侧已于 v0.6.0 交付；真实数据供给需另行接线（本仓现有唯一市场数据读面是 `internal/upstream.BenchmarkReader`，面向 benchmark 用途），故仍挂起。
+**已交付（2026-12-01，`475be84`）**：`E-V06-2`（真实数据校准报告）落本仓 `internal/analysis/process_calibration.go`，取数走 `internal/upstream` 的校准适配器（身份面 → 进程内快照 → 跨重启 export），估计器一律取 kit `statistics/process`（`v0.6.0`）；产物 `reports/v2/E-V06-2/calibration.md` 附 `dataset_snapshot_hash` / `data_version` / `as_of` / `resolved_at`，身份 404 或 `data_version_registered=false` 时不产校准数字。`BenchmarkReader` 仍是 benchmark 语义，不作校准输入。
 
 **外仓腿（本仓未覆盖）**：`I-V08.P1/P3/P4`（core `pkg/risk` 特征、滤波、路由）、`I-V38.P1/P4/P5`（core 特征与滞后确认 / 影子记录）、`I-V38.P2/P6`（risk 规则阈值登记与审计）、`I-V08.P2/P6`（kit `statistics/process` 的 Hawkes/HMM 腿）。

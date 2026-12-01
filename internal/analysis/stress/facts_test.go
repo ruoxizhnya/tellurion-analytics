@@ -221,7 +221,7 @@ func renderFacts(evidence factsEvidence) string {
 		"、kit 诊断 usable=" + v2Bool(evidence.garch11.Fit.Baseline.Usable) + "。\n")
 	b.WriteString("  GBM 基线只做无条件对照：GARCH 路径的无条件波动应与它在同一量级，但条件结构由 GARCH 提供。\n")
 	b.WriteString("- **读数**：两个模型的 γ 都落到 0（夹具无杠杆效应），GJR 退化为对称 GARCH——这是实测结果，" +
-		"不是两行重复；杠杆项是否显著要拿有杠杆的真实数据才看得见（`E-V06-2` 挂起中）。\n")
+		"不是两行重复；杠杆项是否显著要拿有杠杆的真实数据才看得见（真实数据校准见 `E-V06-2`）。\n")
 
 	b.WriteString("\n## 4. 采用结论与拒绝理由\n\n")
 	if moving.Adopted {
@@ -254,7 +254,8 @@ func renderFacts(evidence factsEvidence) string {
 	b.WriteString("- `I-V14.P3`（regime 条件生成）：生成腿已实现，真实 regime 标签来自 core `pkg/risk/regime_filter.go`（`I-V08.P3`），" +
 		"该文件未交付 ⇒ 当前走「标签缺失回退全样本并标记」分支；本报告不使用条件路径做事实结论。\n")
 	b.WriteString("- `I-V14.P4`（场景库）：版本化场景已实现并可施加；场景化路径本次未纳入事实检验（先保证生成器本身可信）。\n")
-	b.WriteString("- `E-V06-2`（真实数据校准报告）仍挂起：需 data 服务供真实收益，本仓不抓数。\n")
+	b.WriteString("- `E-V06-2`（真实数据校准报告）**2026-12-01 已交付**：真实 `1d`/`qfq` 快照（6 只票、2904 行）上逐票校准 GBM/OU，" +
+		"见 `reports/v2/E-V06-2/calibration.md`；Hawkes / HMM 仍未交付 ⇒ 两份报告都标「未覆盖」。\n")
 	b.WriteString("- 事实检验阈值属口径：调整必须升 `" + moving.Caliber + "` 并重录本文件。\n")
 	return b.String()
 }

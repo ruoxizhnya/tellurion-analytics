@@ -16,6 +16,6 @@
 ## 挂起与外仓腿（非登记，便于 cross-ref）
 
 - `I-V14.P2`（GARCH/GJR）：**2026-12-01 已收口**。kit `v0.6.0` 交付 `statistics/process`（GBM/OU 估计 + 诊断）后，本仓在 `internal/analysis/stress/garch.go` 落 GARCH(1,1)/GJR 的高斯 MLE（kit 明确不含 GARCH 与通用迭代优化器）+ 条件波动路径生成 + `EvaluateGARCHFacts` 接线；`E-V14-1` 报告新增 GARCH/GJR 两行（两者均因 `fat_tails` 未通过而不采用——高斯新息不复制跳空厚尾，如实记录）。
-- `E-V06-2`（真实数据校准报告，落本仓 `internal/analysis/process_calibration.go`）：挂起条件已收窄为**数据供给**——kit 估计器口径已就位（`v0.6.0`），本仓现有唯一市场数据读面是 `internal/upstream.BenchmarkReader`（benchmark 用途）；接真实数据做校准需单独立单（含快照口径与数据治理）。
+- `E-V06-2`（真实数据校准报告）：**2026-12-01 已收口**（`475be84`）。取数走 data 数据集面（`/datasets/resolve` → `/identity` → `/datasets/{hash}`，跨重启走 `/export`），估计器取 kit `v0.6.0`；产物与登记见 `COVERAGE.d/w4-analytics-calibration.md`。`BenchmarkReader` 仍是 benchmark 语义，未作校准输入。
 - `I-V08.P1/P2/P3/P4/P6`、`I-V38.P1/P2/P4/P5/P6`：归 `tellurion` / `tellurion-kit` / `tellurion-risk`，本会话不越界。
 - `V-07` / `V-15`：整体仍挂起，本会话未触碰。
