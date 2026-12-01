@@ -183,44 +183,56 @@ func RunWFARecords(ctx context.Context, spec WFARunSpec, runner WFAFoldRunner) (
 
 	run := WFARun{RunID: spec.RunID, Plan: plan}
 	for _, fold := range plan {
-		request := WFAFoldRequest{
-			FoldIndex: fold.Index,
-			Train:     fold.Train,
-			Test:      fold.Test,
-			Params:    cloneWFAParams(fold.Params),
-			Snapshot:  fold.Snapshot,
-		}
-		outcome, err := runner.RunFold(ctx, request)
-		if err != nil {
-			return WFARun{}, fmt.Errorf("%w: fold %d 的执行器失败：%v", ErrWFARecordMismatch, fold.Index, err)
-		}
-		if err := validateWFAReceipt(request, outcome.Receipt); err != nil {
-			return WFARun{}, err
-		}
-		record := WFAFoldRecord{
-			Request: request,
-			Receipt: outcome.Receipt,
-			Status:  outcome.Status,
-			Reason:  outcome.Reason,
-			Metrics: outcome.Metrics,
-			Trades:  append([]WFATrade(nil), outcome.Trades...),
-		}
-		if err := validateWFAFoldRecord(record); err != nil {
-			return WFARun{}, err
-		}
-		hash, err := hashFoldRecord(record)
+		record, receipt, err := executeWFAFold(ctx, fold, runner)
 		if err != nil {
 			return WFARun{}, err
 		}
-		record.Hash = hash
 		run.Records = append(run.Records, record)
-		run.Received = append(run.Received, outcome.Receipt)
+		run.Received = append(run.Received, receipt)
 	}
 	run.Summary = summarizeWFARecords(run.Records)
 	if err := VerifyWFARecords(run); err != nil {
 		return WFARun{}, err
 	}
 	return run, nil
+}
+
+// executeWFAFold 把一折下发、校验回执、组装记录并算出该折 hash。
+//
+// 记录层与回滚（rolling）复用同一条路径：两处一旦各写一份，rolling 复用的旧折
+// 与全量重算的新折就可能悄悄用不同规则判「同一折」。
+func executeWFAFold(ctx context.Context, fold WFAFoldPlan, runner WFAFoldRunner) (WFAFoldRecord, WFAFoldReceipt, error) {
+	request := WFAFoldRequest{
+		FoldIndex: fold.Index,
+		Train:     fold.Train,
+		Test:      fold.Test,
+		Params:    cloneWFAParams(fold.Params),
+		Snapshot:  fold.Snapshot,
+	}
+	outcome, err := runner.RunFold(ctx, request)
+	if err != nil {
+		return WFAFoldRecord{}, WFAFoldReceipt{}, fmt.Errorf("%w: fold %d 的执行器失败：%v", ErrWFARecordMismatch, fold.Index, err)
+	}
+	if err := validateWFAReceipt(request, outcome.Receipt); err != nil {
+		return WFAFoldRecord{}, WFAFoldReceipt{}, err
+	}
+	record := WFAFoldRecord{
+		Request: request,
+		Receipt: outcome.Receipt,
+		Status:  outcome.Status,
+		Reason:  outcome.Reason,
+		Metrics: outcome.Metrics,
+		Trades:  append([]WFATrade(nil), outcome.Trades...),
+	}
+	if err := validateWFAFoldRecord(record); err != nil {
+		return WFAFoldRecord{}, WFAFoldReceipt{}, err
+	}
+	hash, err := hashFoldRecord(record)
+	if err != nil {
+		return WFAFoldRecord{}, WFAFoldReceipt{}, err
+	}
+	record.Hash = hash
+	return record, outcome.Receipt, nil
 }
 
 // VerifyWFARecords 是「记录 = 真实运行」的判据：四层逐项对上，任一处不符即错误。

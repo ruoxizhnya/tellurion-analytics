@@ -43,6 +43,9 @@ var analyticsEvidenceIDs = []string{
 	// 设计 §1 V-27 写的产物名是 `folds.md`，本条按主任口径落 `wfa.md`（内容等价：
 	// 逐折参数 / 指标 / 交易 / 快照身份 / 折 hash + 四层比对判据）。
 	"E-V27-2",
+	// 2026-12-01 v2.0 W3：I-V27.P5/P6 的汇总与差异腿（`wfa_summary.go` / `wfa_diff.go`）。
+	// 报告把「折窗口变了」与「折结果变了」分栏，并记录 rolling 追加与全量重算的逐折比对。
+	"E-V27-3",
 	// 2026-12-01（W1-00 门禁维护者）：I-V23.P4 的前视静态守卫（`internal/repoguard`
 	// 的 `TestNoFutureAccess`）。它不是统计类验收，但目录一旦存在就必须在本表里 ——
 	// 度量仍按本门禁的口径给：metrics.json 记扫描面（文件/函数/命中/白名单），

@@ -1,0 +1,58 @@
+# E-V27-3 破坏验证日志（汇总 / 差异 / rolling 重算）
+
+依据：设计 §1 V-27 `I-V27.P5/P6`「OOS 分布 / CI / 参数漂移 / 失效折」与「差异解释」+ §3 `E-V27-3`。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿。全程在独立临时副本（`%TEMP%\an-e-v27-3-mut`，`robocopy` 自工作树 /E /XD .git）执行，不动共享工作树。
+
+基线（仓内原文）：
+- `internal/analysis/wfa_diff.go` SHA256：`F83125E073A30EC220D615B2C34224B95929166AE8B32BDB482BE3E4ED1C33E1`
+
+## 破坏 1：差异分类不再优先识别窗口变化
+
+改坏点：`diffFoldRecords` 的 `case entry.WindowChanged:` → `case false && entry.WindowChanged:`。
+后果：窗口变了的折会被归进「结果变了」，正是本次要分开的两类混在一起。
+
+```
+$ go test ./internal/analysis -run TestWFADiffClassifiesWindowFromResult -count=1
+--- FAIL: TestWFADiffClassifiesWindowFromResult (0.00s)
+    wfa_diff_test.go:116: fold 1 应判 window_changed，实际 result_changed
+FAIL
+exit code 1
+```
+
+## 破坏 2：rolling 一致性只比条数、不比逐折 hash
+
+改坏点：`VerifyRollingRecompute` 的逐折循环首行加 `continue`，hash 比对永不执行。
+
+```
+$ go test ./internal/analysis -run TestWFARollingRecomputeMismatchNamesFoldAndField -count=1
+--- FAIL: TestWFARollingRecomputeMismatchNamesFoldAndField (0.00s)
+    wfa_diff_test.go:232: 旧折 Sharpe 偏移 0.5 仍判一致：rolling 一致性判据是空的
+FAIL
+exit code 1
+```
+
+## 破坏 3：追加计划改动旧折前缀时仍允许复用
+
+改坏点：`RollForwardWFARecords` 的前缀比对加 `false &&`，窗口 / 参数变化不再拒绝复用。
+
+```
+$ go test ./internal/analysis -run TestWFARollingRecomputeRejectsChangedPrefix -count=1
+--- FAIL: TestWFARollingRecomputeRejectsChangedPrefix (0.00s)
+    --- FAIL: TestWFARollingRecomputeRejectsChangedPrefix/窗口变了 (0.00s)
+        wfa_diff_test.go:256: 窗口变了却允许复用旧折：wfa fold record does not match the run: fold 0 的逐折请求区间与折叠计划不一致
+    --- FAIL: TestWFARollingRecomputeRejectsChangedPrefix/参数变了 (0.00s)
+        wfa_diff_test.go:268: 参数变了却允许复用旧折：wfa fold record does not match the run: fold 3 的逐折请求参数与折叠计划不一致
+FAIL
+exit code 1
+```
+
+## 还原
+
+把仓内原文逐字节写回副本（`Copy-Item`，不经过编辑器的重新编码）。还原后 SHA256：
+- `internal/analysis/wfa_diff.go`：`F83125E073A30EC220D615B2C34224B95929166AE8B32BDB482BE3E4ED1C33E1` —— 与基线逐字节一致。
+
+```
+$ go test ./internal/analysis -run "TestWFADiff|TestWFARolling|TestWFASummary" -count=1
+ok  	tellurion-analytics/internal/analysis	0.079s
+exit code 0
+```
