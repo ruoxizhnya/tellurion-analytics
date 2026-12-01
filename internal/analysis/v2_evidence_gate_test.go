@@ -35,6 +35,8 @@ var analyticsEvidenceIDs = []string{
 	"E-V14-1",
 	"E-V14-2",
 	"E-V14-3",
+	"E-V08-3",
+	"E-V38-1",
 }
 
 func TestV2Evidence(t *testing.T) {

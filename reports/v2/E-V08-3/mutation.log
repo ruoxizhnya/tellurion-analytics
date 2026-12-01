@@ -1,0 +1,39 @@
+# E-V08-3 破坏验证日志（I-V08.P5 regime 研究 / OOS 增量）
+
+依据：设计 §3 E-V08-3 行（`[R]`：`reports/v2/E-V08-3/regime-study.md` + 门禁；失败条件「无增益记录/未回退」）。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿。全程在独立临时副本（`%TEMP%\an-w4-mut`）执行，不动共享工作树。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis -run 'TestRegimeStudy$' -count=1
+ok  	tellurion-analytics/internal/analysis	0.074s
+exit 0
+```
+
+## 破坏 1：让 OOS 增益判定恒真（不看区间下界）
+
+文件：`internal/analysis/regime_study.go`
+原始 SHA256：`327E38EBD38647F15D544EF7B037EB79576E4332A6FBB5B44FF03E9256FA9F51`
+
+改坏点：`result.Improved = ci.Lower > 0` → `result.Improved = true`
+
+```
+$ go test ./internal/analysis -run 'TestRegimeStudy$' -count=1
+--- FAIL: TestRegimeStudy (0.00s)
+    regime_study_test.go:110: OOS 优势翻转时 verdict = "adopted", want "keep_rules"
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.084s
+FAIL
+exit 1
+```
+
+还原：把仓内原文逐字节写回副本
+还原后 SHA256：`327E38EBD38647F15D544EF7B037EB79576E4332A6FBB5B44FF03E9256FA9F51`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis -run 'TestRegimeStudy$' -count=1
+ok  	tellurion-analytics/internal/analysis	0.074s
+exit 0
+```

@@ -1,0 +1,19 @@
+{
+  "caliber": "failure_regime.study.v1",
+  "eid": "E-V38-1",
+  "loose_false_positive": 1,
+  "loose_verdict": "refused",
+  "max_false_negative": 0.25,
+  "max_false_positive": 0.25,
+  "min_oos_samples": 20,
+  "no_oos_available": false,
+  "no_oos_verdict": "refused",
+  "oos_periods": 100,
+  "precise_fn": 0,
+  "precise_fp": 0,
+  "precise_tn": 40,
+  "precise_tp": 60,
+  "precise_verdict": "adopted",
+  "rule_set_id": "failure.cn.v1",
+  "version": "1"
+}

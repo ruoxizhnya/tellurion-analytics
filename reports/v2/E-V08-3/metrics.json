@@ -1,0 +1,17 @@
+{
+  "adopted_ci_lower": 2.2349023860296877,
+  "adopted_ci_upper": 3.3637555751180868,
+  "adopted_delta_sharpe": 2.7640618748560506,
+  "adopted_verdict": "adopted",
+  "baseline_pack": "rules_fixed",
+  "caliber": "regime.study.v1",
+  "definition_id": "regime.cn.study.v1",
+  "eid": "E-V08-3",
+  "min_regime_samples": 20,
+  "refused_delta_sharpe": -1.928951100252089,
+  "refused_verdict": "keep_rules",
+  "selected_calm": "risk_on",
+  "selected_crisis": "risk_off",
+  "stability_tolerance": 0.5,
+  "version": "1"
+}

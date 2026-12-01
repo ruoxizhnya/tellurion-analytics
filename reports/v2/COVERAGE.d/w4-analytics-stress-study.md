@@ -10,6 +10,8 @@
 - `E-V14-1` — 风格化事实通过或明确记录降级（I-V14.P1/P3/P4/P5）：同目录 `stylized-facts.md`（五种事实逐条实测：源 vs moving_block vs stationary vs iid 正态）+ `metrics.json`（同一次计算的指标）+ `mutation.log`（改坏/还原证据）。外仓腿归属：`tellurion-kit:statistics/process`（`I-V06.P1` 估计器库 → `I-V14.P2` GARCH/GJR，未交付 ⇒ 挂起）、`tellurion:pkg/risk`（`I-V08.P3` 真实 regime 标签，未交付 ⇒ 条件生成走回退分支）。
 - `E-V14-2` — 数千路径生存率（I-V14.P1/P5）：同目录 `survival.md`（5000 条移动块路径的生存率与路径分布）+ `metrics.json` + `mutation.log`。外仓腿：无（本仓只做生成与判定；真实数据复验需 data 服务供数，本仓不抓数）。
 - `E-V14-3` — 复现性 + 合成数据用途纪律（I-V14.P6）：同目录 `reproducibility.md`（同参两次同一报告身份/同一字节、换 seed 必不同、非压力用途 400 拒绝）+ `metrics.json` + `mutation.log`。外仓腿：无。说明：设计 §3 标 `[T]`，本仓按 `[R]` 登记并补实测报告，强度不低于原验收。
+- `E-V08-3` — OOS 增益或回退记录（I-V08.P5）：同目录 `regime-study.md`（稳定性诊断 + IS 选包 + OOS ΔSharpe 与区间 + 两份夹具的 adopted/keep_rules 结论）+ `metrics.json` + `mutation.log`。外仓腿归属：`tellurion:pkg/risk`（`I-V08.P1/P3/P4`，`TestRegimeRouting` 未建）、`tellurion-kit:statistics/process`（`I-V08.P2/P6` HMM 与滚动重估，未交付）。
+- `E-V38-1` — 必亏环境 OOS 识别（I-V38.P3）：同目录 `failure-regime.md`（精准/阈值过低/无 OOS 三种夹具的混淆矩阵、误报率、漏报率与 verdict）+ `metrics.json` + `mutation.log`。外仓腿归属：`tellurion:pkg/risk`（`I-V38.P1` 特征、`I-V38.P4/P5` 滞后确认与影子记录）、`tellurion-risk:internal/rule`（`I-V38.P2` 阈值登记）、`tellurion-risk:internal/event`（`I-V38.P6` 审计）。
 
 ## 挂起与外仓腿（非登记，便于 cross-ref）
 

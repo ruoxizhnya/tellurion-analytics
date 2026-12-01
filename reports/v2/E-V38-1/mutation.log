@@ -1,0 +1,39 @@
+# E-V38-1 破坏验证日志（I-V38.P3 必亏环境 OOS 识别 / 误报漏报）
+
+依据：设计 §3 E-V38-1 行（`[R]`：`reports/v2/E-V38-1/failure-regime.md` + 门禁；失败条件「无 OOS/误报漏报」）。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿。全程在独立临时副本（`%TEMP%\an-w4-mut`）执行，不动共享工作树。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis -run 'TestFailureRegimeStudy$' -count=1
+ok  	tellurion-analytics/internal/analysis	0.068s
+exit 0
+```
+
+## 破坏 1：放开误报率上限（100% 误报也算合格）
+
+文件：`internal/analysis/failure_regime_study.go`
+原始 SHA256：`B2981E1DD586650BFED78EA147280554504029B9ED116C835A68B513F14B4639`
+
+改坏点：`MaxFailureFalsePositiveRate = 0.25` → `MaxFailureFalsePositiveRate = 1.5`
+
+```
+$ go test ./internal/analysis -run 'TestFailureRegimeStudy$' -count=1
+--- FAIL: TestFailureRegimeStudy (0.00s)
+    failure_regime_study_test.go:89: 全识别规则必须因误报被拒：{Caliber:failure_regime.study.v1 RuleSetID:failure.cn.v1 Version:1 OOSAvailable:true OOSPeriods:100 Identified:100 Confusion:{TP:60 FP:40 FN:0 TN:0 Undetermined:0} FalsePositiveRate:1 FalseNegativeRate:0 Adopted:true Verdict:adopted Note:}
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.067s
+FAIL
+exit 1
+```
+
+还原：把仓内原文逐字节写回副本
+还原后 SHA256：`B2981E1DD586650BFED78EA147280554504029B9ED116C835A68B513F14B4639`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis -run 'TestFailureRegimeStudy$' -count=1
+ok  	tellurion-analytics/internal/analysis	0.064s
+exit 0
+```
