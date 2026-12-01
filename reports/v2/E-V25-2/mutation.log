@@ -1,0 +1,40 @@
+# E-V25-2 破坏验证日志（I-V25.P3 预注册指标 + I-V25.P5 影子增量报告）
+
+依据：设计 §3 E-V25-2 行（`[R]`：`reports/v2/E-V25-2/delta.md` + 门禁；失败条件「缺 CI」）。
+外仓腿：`I-V25.P1/P2/P6` 归 strategy/core、`I-V25.P4` 归 orchestration，本日志不覆盖。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿，全程在 `%TEMP%` 副本（`$env:TEMP\an-mut`）里做。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis -run "TestPreRegisteredMetrics" -count=1
+ok  	tellurion-analytics/internal/analysis	0.067s
+exit 0
+```
+
+## 破坏 1：去掉注册指纹校验（换了指标表也能跑对照）
+
+文件：`internal/analysis/benchmark.go`
+原始 SHA256：`F0B1B5E0C15FDB8A4589C7A388432E5BACBB8B26D9E85A13F60545F862632828`
+
+改坏点：`PreRegisteredMetrics.Verify` 里 `if fingerprint != p.fingerprint {` 改成 `if false {`
+（= 对照时带出的指纹与注册不一致也放行，等于允许「跑完再挑指标」）。
+
+```
+$ go test ./internal/analysis -run "TestPreRegisteredMetrics" -count=1
+--- FAIL: TestPreRegisteredMetrics (0.00s)
+    benchmark_caliber_test.go:48: 指纹不一致必须拒绝
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.070s
+exit 1
+```
+
+还原：把仓内 `internal/analysis/benchmark.go` 原样拷回副本
+还原后 SHA256：`F0B1B5E0C15FDB8A4589C7A388432E5BACBB8B26D9E85A13F60545F862632828`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis -run "TestPreRegisteredMetrics" -count=1
+ok  	tellurion-analytics/internal/analysis	0.067s
+exit 0
+```

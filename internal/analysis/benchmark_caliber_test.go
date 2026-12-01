@@ -18,6 +18,7 @@ func preRegisteredFixture(t *testing.T) *PreRegisteredMetrics {
 	}, []MetricSpec{
 		{Name: "max_drawdown", CaliberID: "metrics.max_drawdown.daily.v1", Direction: DirectionLowerIsBetter},
 		{Name: "turnover", CaliberID: "metrics.turnover.daily.v1", Direction: DirectionLowerIsBetter},
+		{Name: "capacity", CaliberID: "metrics.capacity.daily.v1", Direction: DirectionHigherIsBetter},
 	})
 	if err != nil {
 		t.Fatalf("NewPreRegisteredMetrics: %v", err)
@@ -27,8 +28,8 @@ func preRegisteredFixture(t *testing.T) *PreRegisteredMetrics {
 
 func TestPreRegisteredMetrics(t *testing.T) {
 	reg := preRegisteredFixture(t)
-	if len(reg.Specs()) != 3 {
-		t.Fatalf("specs = %d, want 主 + 2 约束", len(reg.Specs()))
+	if len(reg.Specs()) != 4 {
+		t.Fatalf("specs = %d, want 主 + 3 约束", len(reg.Specs()))
 	}
 	if _, err := reg.Seal(); err != nil {
 		t.Fatalf("Seal: %v", err)

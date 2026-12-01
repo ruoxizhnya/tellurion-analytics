@@ -1,0 +1,15 @@
+{
+  "caliber": "shadow.delta.v1",
+  "ci_level": 0.95,
+  "complete": true,
+  "constraints_ok": true,
+  "delta_sharpe": 0.22912345860001204,
+  "delta_sharpe_lower": 0.047581169964771554,
+  "delta_sharpe_upper": 0.3964150649437051,
+  "eid": "E-V25-2",
+  "fingerprint": "8284ddff63b3923938fc4efedf93452f70dde8c1dd097efaede0b9539e35926c",
+  "min_samples": 20,
+  "registration_id": "shadow-data-pack-v3",
+  "samples": 250,
+  "verdict": "improved"
+}

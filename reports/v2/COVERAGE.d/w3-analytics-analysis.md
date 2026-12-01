@@ -14,3 +14,4 @@
 - `E-V24-2` — 参数高原选择规则（I-V24.P3）：同目录 `plateau.md`（成片高原/孤立尖峰/样本不足三种形态的 verdict 与拒绝理由）+ `metrics.json` + `mutation.log`。外仓腿：无。
 - `E-V24-3` — PBO / CSCV（I-V24.P4）：同目录 `pbo.md`（真优势 vs 完全抗相关两种夹具的 PBO 与晋级结论）+ `metrics.json` + `mutation.log`。外仓腿归属：`tellurion-orchestration:internal/plan`（`I-V24.P6` 网格回测预算与缓存）。
 - `E-V24-4` — 参数网格 IS/OOS 相关性（I-V24.P5）：同目录 `plateau-oos.md`（同向/取负两种序列的相关系数与复核结论）+ `metrics.json` + `mutation.log`。外仓腿：无。
+- `E-V25-2` — 影子对照增量报告（I-V25.P3/P5）：同目录 `delta.md`（ΔSharpe/ΔMaxDD/ΔTurnover/容量 + bootstrap 区间 + 预注册指纹）+ `metrics.json` + `mutation.log`。外仓腿归属：`tellurion:pkg/backtest` 与 `tellurion-strategy`（`I-V25.P1/P2/P6` 基线身份、口径版本化、晋级门禁）、`tellurion-orchestration:internal/queue`（`I-V25.P4` 影子任务与同点回放）。
