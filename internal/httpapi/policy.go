@@ -10,7 +10,7 @@ import kithttp "github.com/ruoxizhnya/tellurion-kit/auth/httpadapter"
 //
 // service 档（裁-17）：`service` 是**服务间**角色（core 代机器调本仓时用），不是
 // 「比 admin 低一档」的人角色——它与人角色**正交**，只在本仓「分析服务」这一条
-// 服务间链路上开：本仓 8 条端点**全部**是分析计算 / 报告读取，**没有任何**审批、
+// 服务间链路上开：本仓 9 条端点**全部**是分析计算 / 报告读取，**没有任何**审批、
 // 留痕、配置或交易端点（对比 risk 的 `/audit` + `approve` + `breakers`、core 的
 // `/api/execution/orders`），所以不存在「机器凭证代劳人的责任动作」这条风险。
 //
@@ -27,6 +27,8 @@ var analyticsPolicy = kithttp.MustNewPolicy(map[string]kithttp.Rule{
 	"POST /api/analysis/sensitivity": {Roles: []string{"trader", "admin", "service"}},
 	"POST /api/analysis/montecarlo":  {Roles: []string{"trader", "admin", "service"}},
 	"POST /api/analysis/correlation": {Roles: []string{"trader", "admin", "service"}},
+	// V-27.P3 报告出口：读父作业 + 写回坐标，属「产出报告」的写面（trader 档）。
+	"POST /api/analysis/walkforward-report": {Roles: []string{"trader", "admin", "service"}},
 
 	"GET /api/analysis/reports/{id}":        {Roles: []string{"viewer", "trader", "admin", "service"}},
 	"GET /api/analysis/reports/{id}/export": {Roles: []string{"viewer", "trader", "admin", "service"}},

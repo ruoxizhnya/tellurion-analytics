@@ -109,6 +109,9 @@ func main() {
 	}
 	if *coreURL != "" {
 		opts.Results = upstream.NewResultReaderWithToken(*coreURL, nil, *coreToken)
+		// V-27.P3 报告出口：汇总数字只来自 core 的聚合端点（唯一口径），同一 base +
+		// 同一 service token。
+		opts.WalkForwardMetrics = upstream.NewWalkForwardMetricsWithToken(*coreURL, nil, *coreToken)
 	}
 	if *dataURL != "" {
 		opts.Benchmarks = upstream.NewBenchmarkReaderWithToken(*dataURL, nil, *dataToken)
@@ -120,9 +123,12 @@ func main() {
 	}
 	if *orchestrationURL != "" {
 		opts.Queue = upstream.NewSensitivityQueueWithToken(*orchestrationURL, nil, *orchestrationToken)
+		// 同一个编排面：父作业读取 + 报告坐标写回（PATCH /api/runs/parents/{id}/report）。
+		opts.WalkForwardParents = upstream.NewWalkForwardParentsWithToken(*orchestrationURL, nil, *orchestrationToken)
 	}
-	log.Printf("analyticsservice: readers wired result=%t benchmark=%t holdings=%t factors=%t queue=%t",
-		opts.Results != nil, opts.Benchmarks != nil, opts.Holdings != nil, opts.Factors != nil, opts.Queue != nil)
+	log.Printf("analyticsservice: readers wired result=%t benchmark=%t holdings=%t factors=%t queue=%t wfa_parents=%t wfa_metrics=%t",
+		opts.Results != nil, opts.Benchmarks != nil, opts.Holdings != nil, opts.Factors != nil, opts.Queue != nil,
+		opts.WalkForwardParents != nil, opts.WalkForwardMetrics != nil)
 
 	svc, err := analysis.New(opts)
 	if err != nil {

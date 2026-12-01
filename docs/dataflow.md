@@ -18,7 +18,7 @@ verified-by: 2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：correlation 链�
                    ↓  只读
           tellurion-analytics  ── 写 analysis.*
                    │
-                   ├── 同步：metrics / benchmark / attribution / correlation
+                   ├── 同步：metrics / benchmark / attribution / correlation / walkforward-report
                    └── 异步 job：sensitivity / montecarlo（seed 必填）
                    ↓
               report（JSON / HTML / CSV）──► ui
@@ -27,9 +27,9 @@ verified-by: 2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：correlation 链�
 ## 2. 关键时序
 
 0. **鉴权闸 → 限流**（2026-10-25 接线，2026-10-26 加 `service` 档，2026-11-07 加按身份限流，2026-11-12 收紧为三态）：每个业务请求先过 `requireAuth`——未装配 Authorizer → 503 `auth_unavailable`；
-   无 secret（第 2 态）时读端点直接放行、写端点 503 `auth_unavailable`；无 secret + 显式声明（第 3 态）时任何绑定都放开写面（启动 WARN）；有 secret 时无凭证 / 坏 token → 401，角色不足 → 403；6 个 POST 需 `trader` 及以上（+ admin + **service**），2 个 GET 需 `viewer` 及以上（+ trader + admin + **service**）。
+   无 secret（第 2 态）时读端点直接放行、写端点 503 `auth_unavailable`；无 secret + 显式声明（第 3 态）时任何绑定都放开写面（启动 WARN）；有 secret 时无凭证 / 坏 token → 401，角色不足 → 403；7 个 POST 需 `trader` 及以上（+ admin + **service**），2 个 GET 需 `viewer` 及以上（+ trader + admin + **service**）。
    鉴权通过后按身份令牌桶限流（默认 50 rps / burst 200），超限 429 `rate_limited` + `Retry-After: 1`——顺序固定，故 401/403 与 429 可区分。
-   `service` 是**服务间**角色（core 代机器调本仓用，ADR-0004）：本仓 8 条端点全是分析计算 / 报告读取，没有审批 / 留痕 / 配置 / 交易面，
+   `service` 是**服务间**角色（core 代机器调本仓用，ADR-0004）：本仓 9 条端点全是分析计算 / 报告读取，没有审批 / 留痕 / 配置 / 交易面，
    故全表开放；签发与分发不在本仓。通过后才进入下面的计算 / 读取链路。
    **探针豁免**：`/healthz`（进程活着）与 `/readyz`（PG + 迁移 + 上游装配齐才 200）直接挂载，不过鉴权、不占限流桶。
 1. `POST /api/analysis/metrics {run_id}` → 拉结果 DTO → 分区（`from_result` 原样 / `computed` 补算）→ 落 `analysis.reports`
@@ -38,7 +38,8 @@ verified-by: 2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：correlation 链�
 4. `POST /api/analysis/montecarlo {run_id, n, seed, method?}` → 建 pending 报告 → **本仓异步**重抽样（`math/rand` + 显式 seed）→ 推进 completed / failed → 落 `analysis.mc_runs`
 5. `POST /api/analysis/sensitivity {run_id, param_grid}` → 展开网格（≤100 点）→ **把 batch 父作业提交给 X5b**（`POST /api/runs/parents`）→ 落 `analysis.sensitivity_runs`（grid + parent_job_id，points=NULL）+ pending 报告；`GET /reports/{id}` 每次读一次父作业（`GET /api/runs/parents/{id}`），父作业落定后按计划顺序回填 `points` 并推进 completed / failed；**本仓不跑引擎**
 6. `POST /api/analysis/correlation {run_ids[]}` → 逐个拉结果 → 对齐截断 → Pearson 矩阵 → 落报告（**不返回部分矩阵**）；带 `baseline_run_ids` / `candidate_run_id` 时再加滚动窗口（步长 20，最小有效样本 40）→ `max_corr` / `pass` / `method_version`（P1c 机器证据，样本不足 `409 insufficient_sample`）
-7. `GET /api/analysis/reports/{id}` → 读报告；导出走 `/export?format=html|csv`（确定性渲染）
+7. `POST /api/analysis/walkforward-report {parent_job_id}`（V-27.P3 报告出口，**显式同步**）→ 读编排父记录（`GET /api/runs/parents/{id}`，只消费 `summary.Windows` 的 run 坐标与结论）→ 逐腿读 run 结果（四值原样）→ 调 core `POST /api/walkforward/metrics` 拿唯一口径的汇总 → 组装报告落 `analysis.reports`（`analysis_type='walkforward'`）→ `PATCH /api/runs/parents/{id}/report` 回填 `report_ref` / `report_hash`。判据：父作业未终态、汇总缺窗、任窗 `pending`/`invalid`/`failed` 一律拒绝并点名折号；写回同值 200、异值 409 `report_conflict`（不重试、不覆盖）
+8. `GET /api/analysis/reports/{id}` → 读报告；导出走 `/export?format=html|csv`（确定性渲染）
 
 **读取边（`internal/upstream`）**
 
@@ -48,6 +49,8 @@ verified-by: 2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：correlation 链�
 | `BenchmarkReader` | tellurion-data X1b：`GET /datasets/resolve` → `GET /datasets/{hash}` | 任何取不到 / basis 不一致 → `benchmark_data_unavailable` |
 | `HoldingsProvider` / `FactorExposureProvider` | interim artifact 面：`GET /runs/{id}/portfolio-snapshot`、`/runs/{id}/factor-exposures` | 404 / 空体 → `run_result_incomplete`（点名缺哪个）；网络 / 5xx → `dependency_unavailable` |
 | `SensitivityQueue` | X5b：`POST /api/runs/parents`（batch）+ `GET /api/runs/parents/{id}`（counts + `summary.Tasks`，无 summary 回落 `children`） | 404 → 父作业不存在（报告 failed，终态）；网络 / 非 2xx → `dependency_unavailable`（报告保持 pending，下次读取重试） |
+| `WalkForwardParents` | X5b：`GET /api/runs/parents/{id}`（`kind` + 终态 + `summary.Windows` + 窗锁 + `oos_*`）+ `PATCH /api/runs/parents/{id}/report`（坐标写回，成对 ref / hash） | 读 404 → `404 walkforward_parent_not_found`；写 409 `report_conflict` → `409 report_conflict`（**不可覆盖，不重试**）；其他非 2xx / 连接失败 → `dependency_unavailable` |
+| `WalkForwardMetrics` | core `POST /api/walkforward/metrics`（逐窗四值 → 汇总；**唯一指标口径**，本仓不复制公式） | 任意非 2xx / 连接失败 / 解码失败 → `dependency_unavailable`（端点未升级或口径不匹配，调用方改不了请求） |
 
 **出站上界（SVC-AN-G4 ③）**：每个读取边请求都套 `context.WithTimeout(10s)`（`internal/upstream.outboundTimeout`），到上界即按上表折算失败语义；即使注入的 `http.Client` 没有 `Timeout` 也成立。五类上游失败（401 / 404 / 409 / 503 / 超时）的码与重试口径见 `api-schema.md` §2.2。
 
@@ -67,6 +70,8 @@ verified-by: 2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：correlation 链�
 | sensitivity 没有父作业队列 | 网格跑不出来 | 503 `dependency_unavailable`；**不在本仓起回测循环**（R3） |
 | 父作业给的点少于计划 / 某点没有 K9 状态 / 父 total 与展开数不符 | 出「半张网格」被当成完整结论 | 报告 `failed` + 点名缺哪个点；**不写 points、不补齐、不猜形状** |
 | 某个点 invalid / failed / 结果取不到 | 网格看起来完整 | points 写满（含逐点 error），报告 `failed`；不把 invalid 折叠成 completed |
+| WFA 父作业未终态 / 有窗 pending / invalid / failed | 半份结果被当成完整样本外报告 | 拒绝出报告并点名折号：`pending` ⇒ 409 `run_result_incomplete`（`missing=walkforward_windows`）、`invalid` ⇒ 409 `run_result_invalid` + `invalid_reasons`、`failed` ⇒ 409 `run_result_failed` |
+| WFA 父记录已指向另一份报告 | 覆盖掉前一份证据 | 409 `report_conflict`：本仓不重试、不覆盖、不删新报告（新报告按内容寻址独立存在） |
 | Brinson 没有 holdings artifact | 归因算不出来 | provider 未配置 ⇒ 503；配置了但 artifact 缺失 ⇒ 409 `run_result_incomplete`；**不用成交明细倒推持仓**（R2） |
 | 基准口径不同（全收益 vs 价格） | 超额失真 | 409 `benchmark_data_unavailable`（登记口径 vs 序列口径不一致即拒）；基准登记时钉住口径 + hash |
 | 报告格式变更 | 历史报告打不开 | 保留旧读取器 |

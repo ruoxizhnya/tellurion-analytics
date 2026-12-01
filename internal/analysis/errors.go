@@ -25,6 +25,9 @@ var (
 	ErrInsufficientSample = errors.New("insufficient sample")
 	// ErrSensitivityParentNotFound 是父作业不存在（终态失败，不是可重试的部署问题）。
 	ErrSensitivityParentNotFound = errors.New("sensitivity parent job not found")
+	// ErrWalkForwardParentNotFound 是 WFA 父作业不存在（终态失败：换一个父作业 id，
+	// 不是等一会再试）。与上面的 sensitivity 版本分开，便于 wire 上点名实体。
+	ErrWalkForwardParentNotFound = errors.New("walkforward parent job not found")
 )
 
 // InvalidReasonsError 携带上游的 invalid_reasons（K9 原样透传）。

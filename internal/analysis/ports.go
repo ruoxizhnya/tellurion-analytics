@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -79,6 +80,98 @@ type SensitivityProgress struct {
 type SensitivityQueue interface {
 	Submit(ctx context.Context, job SensitivityJob) (parentJobID string, err error)
 	Status(ctx context.Context, parentJobID string) (SensitivityProgress, error)
+}
+
+// WalkForwardWindow 是编排父作业里一窗的坐标与结论（只读投影）。
+//
+// Status 是窗口级结论（pending / completed / invalid / failed），由编排按
+// 「任一段 failed ⇒ 窗 failed；否则任一段 invalid ⇒ 窗 invalid」合成；
+// 本仓只消费，不重判（docs/dataflow.md §2 第 10 步）。
+type WalkForwardWindow struct {
+	Window      int
+	TrainRunID  string
+	TestRunID   string
+	TrainStatus ResultStatus
+	TestStatus  ResultStatus
+	Status      string
+	Error       string
+}
+
+// WalkForwardParent 是编排父记录（`GET /api/runs/parents/{id}`）的只读投影。
+//
+// HasSummary 区分「父作业还没汇总」与「汇总了但一窗都没有」：前者是未终态，
+// 后者是记录违约，两种都拒绝出报告，但拒绝的原因不同。
+type WalkForwardParent struct {
+	ParentJobID    string
+	Kind           string
+	Status         string
+	PlanHash       string
+	Total          int
+	Windows        []WalkForwardWindow
+	HasSummary     bool
+	TestWindowLock json.RawMessage
+	OOSStatus      string
+	OOSValid       bool
+	ReportRef      string
+	ReportHash     string
+}
+
+// WalkForwardParentReader 读编排父记录并把报告坐标写回（V-27.P3 读面）。
+//
+// 失败语义：父作业不存在 → ErrWalkForwardParentNotFound；网络 / 上游非 2xx →
+// ErrDependencyUnavailable；写回时父记录已指向另一份报告 → ErrReportConflict
+// （不可覆盖，不重试）。
+type WalkForwardParentReader interface {
+	Get(ctx context.Context, parentJobID string) (WalkForwardParent, error)
+	SetReport(ctx context.Context, parentJobID, reportRef, reportHash string) error
+}
+
+// WalkForwardWindowMetrics 是 core 聚合端点的单窗输入（四值必填）。
+//
+// 四项都来自逐腿 run 结果里**上游已算**的指标（原样搬运，不重算）：
+// train_sharpe ← train run 的 sharpe_ratio；test_sharpe / test_return /
+// test_max_drawdown ← test run 的 sharpe_ratio / total_return / max_drawdown。
+type WalkForwardWindowMetrics struct {
+	TrainSharpe     float64
+	TestSharpe      float64
+	TestReturn      float64
+	TestMaxDrawdown float64
+}
+
+// WalkForwardFoldMetrics 是 core 回执的逐窗派生值（只有 oos_vs_train 是派生的）。
+type WalkForwardFoldMetrics struct {
+	Index      int      `json:"index"`
+	OOSvsTrain *float64 `json:"oos_vs_train"`
+}
+
+// WalkForwardMetricsSummary 是 `POST /api/walkforward/metrics` 回执的只读镜像。
+//
+// 字段名与 core 报告一致（core `e0f968e` 的 `windowMetricsResponse`）。本仓**不重算**
+// 任何一项，只做搬运与落库：口径的唯一真相在 core `pkg/backtest/walkforward`。
+// `null` 是「无定义」而不是 0，故可无定义的项用指针。
+type WalkForwardMetricsSummary struct {
+	Windows            int                      `json:"windows"`
+	AvgTestSharpe      float64                  `json:"avg_test_sharpe"`
+	AvgTestReturn      float64                  `json:"avg_test_return"`
+	AvgTestMaxDrawdown float64                  `json:"avg_test_max_drawdown"`
+	AvgDegradation     *float64                 `json:"avg_degradation"`
+	PassRate           float64                  `json:"pass_rate"`
+	StdTestSharpe      float64                  `json:"std_test_sharpe"`
+	StdDegradation     *float64                 `json:"std_degradation"`
+	OverallPass        bool                     `json:"overall_pass"`
+	OverfitScore       float64                  `json:"overfit_score"`
+	ProbNoOverfit      float64                  `json:"prob_no_overfit"`
+	StabilityScore     float64                  `json:"stability_score"`
+	Folds              []WalkForwardFoldMetrics `json:"folds"`
+	UndefinedMetrics   []string                 `json:"undefined_metrics,omitempty"`
+}
+
+// WalkForwardMetricsAggregator 是把逐窗指标交给 core 聚合的端口。
+//
+// 未接线 ⇒ 503 dependency_unavailable；上游非 2xx ⇒ 503（不猜语义、不本地兜底
+// 算一份「差不多的」汇总——那正是两套口径的开端）。
+type WalkForwardMetricsAggregator interface {
+	Aggregate(ctx context.Context, windows []WalkForwardWindowMetrics) (WalkForwardMetricsSummary, error)
 }
 
 // Executor 执行本仓内部的异步重计算（蒙特卡洛）。

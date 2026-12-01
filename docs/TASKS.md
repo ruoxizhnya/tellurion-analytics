@@ -131,6 +131,20 @@ verified-by: 2026-12-01 v2.0 W3 `ANALYTICS-V2-W3-WFA-SUMMARY`（`I-V27.P5/P6` / 
 - **⑤ 验收**：`go test ./internal/analysis -run TestWFADiff -v`；产物 `reports/v2/E-V27-3/wfa.md`（本批分布 / CI + 窗口与结果分栏 + rolling 一致性）+ `metrics.json` + `mutation.log`；两道门禁 `TestV2Evidence`（analysis / repoguard）全绿。
 - **⑥ 边界**：汇总是研究证据，采用与晋级仍由门禁记录裁决；CI 为正态近似，完成折很少时只作参考。
 
+##### ANALYTICS-V2-W3-WFA-REPORT · 异步 WFA 报告出口 [P1] ✅ 2026-12-01
+
+> 施工记录：见本条所在提交（`internal/analysis/wfa_report.go` + `internal/analysis/ports.go` + `internal/upstream/wfa_report.go` + `internal/httpapi/api.go` + `internal/analysis/ddl.go`；测试 `wfa_report_test.go`（analysis / httpapi / upstream））。外仓前置：core `POST /api/walkforward/metrics`（commit `e0f968e`，指标唯一口径）、编排 `PATCH /api/runs/parents/{id}/report`（commit `73092d2`，不可覆盖语义）。
+>
+> - **实测**：两窗完成的父作业 ⇒ 一份 `completed` 报告 + 坐标写回一次；同值重放 ⇒ 同一 `report_id`、`PutReport` 只 1 次、坐标两次同值；换输入 ⇒ 新 `report_id` + 写回 409 上抛，新报告仍在库里；invalid / failed / pending 窗逐条点名折号且**不调 core、不落报告**。
+> - **渲染**：`report_hash` 走「结构体 canonical 再哈希」，用例模拟 JSONB 重排键序后仍得同值（直接哈希落库字节会假冲突）。
+
+- **① 目标**：把 WFA 父作业的逐窗结果变成一份内容寻址报告，并把 `report_ref` / `report_hash` 写回编排父记录——父记录只存坐标，报告内容住本仓。
+- **② 上下文**：本仓已有 `ResultReader`（core R1 读面）与 `SensitivityQueue`（X5b 父作业）；WFA 父作业的汇总此前只有本仓自己的逐折汇总（`wfa_summary.go`），**不是** core 的运行时口径。ADR-039 T1「报告出口单点化」要求指标口径只有一份。
+- **③ 要求**：`POST /api/analysis/walkforward-report {parent_job_id}` 显式同步走完「读父记录 → 逐腿结果 → core 聚合 → 落 `analysis.reports`（`analysis_type='walkforward'`）→ `PATCH .../report`」。**不写任何指标算法**；父作业未终态 / 汇总缺窗 / 任窗 `pending`/`invalid`/`failed` 一律拒绝并点名折号；同值重放幂等、异值 409 `report_conflict`（不重试、不覆盖、不删新报告）。
+- **④ 约束与非目标**：不轮询父作业、不挂父作业完成事件、不排后台任务；不重算折叠 / 窗口 / 隔离带（`I-V27.P1/P2/P3`）；不改编排的 `parent_jobs` 结构（只调它的 PATCH）。
+- **⑤ 验收**：`go test ./internal/analysis -run "TestWalkForward|TestValidateWalkForward" -v`、`go test ./internal/upstream -run TestWalkForward -v`、`go test ./internal/httpapi -run TestWalkForward -v`；路由与策略表双向对拍（9 条）。
+- **⑥ 边界**：报告是读面产物；采用 / 晋级裁决仍归门禁记录，本仓只出数与坐标。
+
 >
 > **口径变更（2026-12-01，覆盖 2026-11-30 的「不立项」结论）**：2026-11-30 曾按「动态选包 ADR 未立」把 Block Bootstrap 判为不立项（仅在启动动态路由时增加）。`tellurion-docs:docs/design/v2-0-implementation-design.md`（2026-12-01）把 `I-V14.*` 整体列入 **W4** 并落到本仓，且 `E-V14-1/E-V14-2` 写在 §3 验收矩阵里 ⇒ 本轮按 W4 施工单立项并交付，原「不立项」结论作废（不是被绕过）。消费者是 §3 的两个验收项与 `E-V14-3` 的复现性验收，不是「给未来留个接口」。
 

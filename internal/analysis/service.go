@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -19,7 +20,11 @@ type Options struct {
 	Holdings   HoldingsProvider
 	Factors    FactorExposureProvider
 	Queue      SensitivityQueue
-	Executor   Executor
+	// WalkForwardParents / WalkForwardMetrics 是 WFA 报告出口的两个上游：
+	// 前者读编排父记录并写回报告坐标，后者调 core 的聚合端点（唯一指标口径）。
+	WalkForwardParents WalkForwardParentReader
+	WalkForwardMetrics WalkForwardMetricsAggregator
+	Executor           Executor
 	// Now 可注入（测试固定时间）；零值取 time.Now。
 	Now func() time.Time
 }
@@ -32,6 +37,8 @@ type Service struct {
 	holdings   HoldingsProvider
 	factors    FactorExposureProvider
 	queue      SensitivityQueue
+	wfaParents WalkForwardParentReader
+	wfaMetrics WalkForwardMetricsAggregator
 	executor   Executor
 	now        func() time.Time
 }
@@ -54,6 +61,8 @@ func New(opts Options) (*Service, error) {
 		holdings:   opts.Holdings,
 		factors:    opts.Factors,
 		queue:      opts.Queue,
+		wfaParents: opts.WalkForwardParents,
+		wfaMetrics: opts.WalkForwardMetrics,
 		executor:   opts.Executor,
 		now:        opts.Now,
 	}, nil
@@ -61,8 +70,9 @@ func New(opts Options) (*Service, error) {
 
 // MissingUpstreams 返回未装配的上游端口名，供 /readyz 点名缺失依赖。
 //
-// 顺序固定（results / benchmarks / holdings / factors / queue），便于运维按
-// 启动 flag 逐项补齐；空切片 = 四个上游 URL 都已配置。
+// 顺序固定（results / benchmarks / holdings / factors / queue /
+// walkforward_parents / walkforward_metrics），便于运维按启动 flag 逐项补齐；
+// 空切片 = 全部上游都装齐了。
 func (s *Service) MissingUpstreams() []string {
 	var out []string
 	if s.results == nil {
@@ -79,6 +89,12 @@ func (s *Service) MissingUpstreams() []string {
 	}
 	if s.queue == nil {
 		out = append(out, "queue")
+	}
+	if s.wfaParents == nil {
+		out = append(out, "walkforward_parents")
+	}
+	if s.wfaMetrics == nil {
+		out = append(out, "walkforward_metrics")
 	}
 	return out
 }
@@ -523,6 +539,171 @@ func correlationParamsHash(ids []string, spec *RollingSpec) (string, error) {
 		Threshold:      spec.Threshold,
 		MethodVersion:  RollingMethodVersion,
 	})
+}
+
+// WalkForwardReport 是 WFA 报告出口：读编排父记录 → 读逐腿结果 → 调 core 聚合 →
+// 组装报告并落内容寻址 → 把 `report_ref` / `report_hash` 写回父记录。
+//
+// 它是**显式同步端点**：调用一次就做完全程（不排后台任务、不轮询父作业、不挂
+// 父作业完成事件）。理由是「报告是读面产物」——父作业的完成归编排，本仓不该为
+// 它维护一个后台观察者；调用方要报告就来要一次。
+//
+// 三条语义（与 docs/api-schema.md §3 一致）：
+//   - 无指标算法：`summary` 是 core 回执原样，逐窗四值是 run 结果里上游已算的值；
+//   - 半份结果不出报告：父作业未终态、任窗 pending / invalid / failed 一律拒绝并
+//     点名折号（`ValidateWalkForwardParent`）；
+//   - 同值重放幂等、换一份 409：报告身份由父身份 + 逐窗输入派生；写回父记录时
+//     同值 200、异值 409 `report_conflict`。**不重试、不覆盖、不删**刚按内容寻址
+//     落库的新报告（它有独立的 `report_id`，是这次输入的真实产物）。
+func (s *Service) WalkForwardReport(ctx context.Context, parentJobID string) (WalkForwardSubmission, error) {
+	parentJobID = strings.TrimSpace(parentJobID)
+	if parentJobID == "" {
+		return WalkForwardSubmission{}, invalidf("parent_job_id is required")
+	}
+	if s.wfaParents == nil {
+		return WalkForwardSubmission{}, fmt.Errorf("%w: walk-forward parent reader is not wired", ErrDependencyUnavailable)
+	}
+	if s.wfaMetrics == nil {
+		return WalkForwardSubmission{}, fmt.Errorf("%w: walk-forward metrics aggregator (core) is not wired", ErrDependencyUnavailable)
+	}
+	if s.results == nil {
+		return WalkForwardSubmission{}, fmt.Errorf("%w: result reader is not wired", ErrDependencyUnavailable)
+	}
+
+	parent, err := s.wfaParents.Get(ctx, parentJobID)
+	if err != nil {
+		return WalkForwardSubmission{}, err
+	}
+	if err := ValidateWalkForwardParent(parent); err != nil {
+		return WalkForwardSubmission{}, err
+	}
+
+	windows := make([]WalkForwardWindowRecord, 0, len(parent.Windows))
+	inputs := make([]WalkForwardWindowMetrics, 0, len(parent.Windows))
+	parts := make([]string, 0, 7*len(parent.Windows)+2)
+	for _, window := range parent.Windows {
+		train, err := s.loadResult(ctx, window.TrainRunID)
+		if err != nil {
+			return WalkForwardSubmission{}, wrapWalkForwardLeg(window.Window, "train", window.TrainRunID, err)
+		}
+		test, err := s.loadResult(ctx, window.TestRunID)
+		if err != nil {
+			return WalkForwardSubmission{}, wrapWalkForwardLeg(window.Window, "test", window.TestRunID, err)
+		}
+		trainHash, err := hashJSON(train)
+		if err != nil {
+			return WalkForwardSubmission{}, err
+		}
+		testHash, err := hashJSON(test)
+		if err != nil {
+			return WalkForwardSubmission{}, err
+		}
+		windows = append(windows, WalkForwardWindowRecord{
+			Window:     window.Window,
+			TrainRunID: window.TrainRunID,
+			TestRunID:  window.TestRunID,
+			// 四值原样搬运：本仓不重算任何指标（唯一口径在 core）。
+			TrainSharpe:     train.SharpeRatio,
+			TestSharpe:      test.SharpeRatio,
+			TestReturn:      test.TotalReturn,
+			TestMaxDrawdown: test.MaxDrawdown,
+		})
+		inputs = append(inputs, WalkForwardWindowMetrics{
+			TrainSharpe:     train.SharpeRatio,
+			TestSharpe:      test.SharpeRatio,
+			TestReturn:      test.TotalReturn,
+			TestMaxDrawdown: test.MaxDrawdown,
+		})
+		parts = append(parts,
+			strconv.Itoa(window.Window),
+			string(window.TrainStatus), window.TrainRunID, trainHash,
+			string(window.TestStatus), window.TestRunID, testHash)
+	}
+
+	// 汇总只来自 core：本地不自算一份「差不多的」。
+	summary, err := s.wfaMetrics.Aggregate(ctx, inputs)
+	if err != nil {
+		return WalkForwardSubmission{}, err
+	}
+	summaryHash, err := hashJSON(summary)
+	if err != nil {
+		return WalkForwardSubmission{}, err
+	}
+	// 汇总进 input_hash：core 口径变了（同一批逐窗输入算出不同汇总）就应当是**新**报告，
+	// 而不是重放旧数字。写回时那份新报告会被父记录的不可覆盖语义拒掉——这正是要的响度。
+	parts = append(parts, WalkForwardMetricsSource, summaryHash)
+
+	lock, err := canonicalWalkForwardLock(parent.TestWindowLock)
+	if err != nil {
+		return WalkForwardSubmission{}, err
+	}
+	lockHash := ""
+	if lock != nil {
+		if lockHash, err = hashJSON(lock); err != nil {
+			return WalkForwardSubmission{}, err
+		}
+	}
+	paramsHash, err := hashJSON(struct {
+		PlanHash           string `json:"plan_hash"`
+		TestWindowLockHash string `json:"test_window_lock_hash"`
+		OOSStatus          string `json:"oos_status"`
+		OOSValid           bool   `json:"oos_valid"`
+	}{
+		PlanHash:           parent.PlanHash,
+		TestWindowLockHash: lockHash,
+		OOSStatus:          parent.OOSStatus,
+		OOSValid:           parent.OOSValid,
+	})
+	if err != nil {
+		return WalkForwardSubmission{}, err
+	}
+	inputHash := hashInputs(parts...)
+
+	if rep, ok, err := s.replay(ctx, parentJobID, TypeWalkForward, paramsHash, inputHash, nil); err != nil {
+		return WalkForwardSubmission{}, err
+	} else if ok {
+		return s.writeBackWalkForward(ctx, rep)
+	}
+
+	payload := WalkForwardPayload{
+		ParentJobID:    parent.ParentJobID,
+		PlanHash:       parent.PlanHash,
+		OOSStatus:      parent.OOSStatus,
+		OOSValid:       parent.OOSValid,
+		TestWindowLock: lock,
+		Caliber:        WalkForwardCaliber,
+		MetricsSource:  WalkForwardMetricsSource,
+		Windows:        windows,
+		Summary:        summary,
+	}
+	rep, err := s.finishSync(ctx, parentJobID, TypeWalkForward, paramsHash, inputHash, nil, payload)
+	if err != nil {
+		return WalkForwardSubmission{}, err
+	}
+	return s.writeBackWalkForward(ctx, rep)
+}
+
+// writeBackWalkForward 把报告坐标写回父记录。
+//
+// 坐标从**已存报告**派生（`report_id` 与反解回结构体再哈希的指纹），不缓存在内存里：
+// 重放路径与首次路径因此共用同一段代码，不可能拼出两种 `report_ref`。
+func (s *Service) writeBackWalkForward(ctx context.Context, rep Report) (WalkForwardSubmission, error) {
+	hash, err := WalkForwardReportHashFromBody(rep.Body)
+	if err != nil {
+		return WalkForwardSubmission{}, err
+	}
+	ref := WalkForwardReportRef(rep.ReportID)
+	// 409 `report_conflict` 原样上抛：父记录已指向另一份报告 = 刻意的不可覆盖语义。
+	// 这里**不**重试、**不**覆盖、也**不**删刚落库的新报告。
+	if err := s.wfaParents.SetReport(ctx, rep.RunID, ref, hash); err != nil {
+		return WalkForwardSubmission{}, err
+	}
+	return WalkForwardSubmission{
+		Report:      rep,
+		ParentJobID: rep.RunID,
+		ReportRef:   ref,
+		ReportHash:  hash,
+	}, nil
 }
 
 // GetReport 读报告（pending / running / failed 都返回，状态在 body 里说明）。

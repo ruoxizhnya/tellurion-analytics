@@ -14,7 +14,7 @@ import (
 // MaxBodyBytes 是单个请求体上限。分析请求只有小 JSON（网格除外，1 MiB 足够）。
 const MaxBodyBytes = 1 << 20
 
-// Server 是分析服务的 HTTP 面（8 个端点，docs/api-schema.md §1）。
+// Server 是分析服务的 HTTP 面（9 个端点，docs/api-schema.md §1）。
 //
 // 未接线的上游端口由 Service fail-closed 成 503 dependency_unavailable；
 // 所有端点都过鉴权闸（裁-15 / docs/ARCHITECTURE.md §9.7 R6）。
@@ -67,6 +67,7 @@ func (s *Server) routes() []routeSpec {
 		{"POST /api/analysis/sensitivity", s.sensitivity},
 		{"POST /api/analysis/montecarlo", s.monteCarlo},
 		{"POST /api/analysis/correlation", s.correlation},
+		{"POST /api/analysis/walkforward-report", s.walkForwardReport},
 		{"GET /api/analysis/reports/{id}", s.getReport},
 		{"GET /api/analysis/reports/{id}/export", s.exportReport},
 	}
@@ -255,6 +256,38 @@ func (s *Server) correlation(w http.ResponseWriter, r *http.Request) {
 	writeSync(w, rep, &payload)
 }
 
+// walkForwardReportRequest 是 WFA 报告出口的唯一入参：父作业坐标。
+//
+// 它**不**接受逐窗指标：那四个数由本仓从逐腿 run 结果里读，调用方递进来的数
+// 没有身份可核（谁都能填一份好看的）。
+type walkForwardReportRequest struct {
+	ParentJobID string `json:"parent_job_id"`
+}
+
+// walkForwardReport 是显式同步端点：读父记录 → 逐腿结果 → core 聚合 → 落报告 →
+// 写回坐标，一次做完（不排后台任务、不轮询）。
+//
+// 成功是 200 + 完整报告信封（含 `report_ref` / `report_hash`）。写回时父记录已指向
+// 另一份报告 ⇒ 409 `report_conflict`：不可覆盖语义原样上抛，本服务不重试。
+func (s *Server) walkForwardReport(w http.ResponseWriter, r *http.Request) {
+	var req walkForwardReportRequest
+	if err := decodeBody(w, r, &req); err != nil {
+		writeInvalidParams(w, err)
+		return
+	}
+	sub, err := s.svc.WalkForwardReport(r.Context(), req.ParentJobID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var payload analysis.WalkForwardPayload
+	writeMerged(w, sub.Report, &payload, map[string]any{
+		"parent_job_id": sub.ParentJobID,
+		"report_ref":    sub.ReportRef,
+		"report_hash":   sub.ReportHash,
+	})
+}
+
 func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 	rep, err := s.svc.GetReport(r.Context(), r.PathValue("id"))
 	if err != nil {
@@ -293,6 +326,15 @@ func (s *Server) exportReport(w http.ResponseWriter, r *http.Request) {
 // 用 map 合并而不是匿名嵌入：payload 由调用方以 any 传入，扁平化后字段序
 // 由 encoding/json 按 key 排序决定，重放（同报告体）字节一致。
 func writeSync(w http.ResponseWriter, rep analysis.Report, payload any) {
+	writeMerged(w, rep, payload, nil)
+}
+
+// writeMerged 是 writeSync 的扩展：额外把端点级字段（如 WFA 的 report_ref /
+// report_hash）并进同一层信封。
+//
+// 这些字段**不进报告体**：`report_hash` 是报告体的指纹，写进体里就成了自指
+// （哈希包含自己）。所以它们只活在响应信封与父记录里。
+func writeMerged(w http.ResponseWriter, rep analysis.Report, payload any, extra map[string]any) {
 	if err := json.Unmarshal(rep.Body, payload); err != nil {
 		log.Printf("httpapi: decode stored report %s: %v", rep.ReportID, err)
 		writeJSON(w, http.StatusInternalServerError, errorBody{Error: "internal error", Code: "internal"})
@@ -314,6 +356,9 @@ func writeSync(w http.ResponseWriter, rep analysis.Report, payload any) {
 	merged["run_id"] = rep.RunID
 	merged["analysis_type"] = rep.AnalysisType
 	merged["status"] = rep.Status
+	for key, value := range extra {
+		merged[key] = value
+	}
 	writeJSON(w, http.StatusOK, merged)
 }
 
@@ -349,6 +394,9 @@ func classify(err error) (int, string, []string) {
 		return http.StatusNotFound, "benchmark_not_registered", nil
 	case errors.Is(err, analysis.ErrReportNotFound):
 		return http.StatusNotFound, "report_not_found", nil
+	case errors.Is(err, analysis.ErrWalkForwardParentNotFound):
+		// 父作业不存在是终态：换一个 parent_job_id，不是等一会再试。
+		return http.StatusNotFound, "walkforward_parent_not_found", nil
 	case errors.Is(err, analysis.ErrRunInvalid):
 		return http.StatusConflict, "run_result_invalid", nil
 	case errors.Is(err, analysis.ErrRunFailed):

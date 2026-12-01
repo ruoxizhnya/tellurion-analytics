@@ -17,7 +17,7 @@ verified-by: 2026-11-11 代码-文档对齐审计（§4 core 迁移口径纠偏�
 
 | 表 | 主键 | 关键列与约束 | 现状 |
 |---|---|---|---|
-| `analysis.reports` | `report_id` | `run_id`、`analysis_type`（CHECK 六值）、`status`（CHECK pending/running/completed/failed）、`metrics_version`、`params_hash CHAR(64)`、`input_hash CHAR(64)`、`seed BIGINT`（可空）、`body JSONB`、`error TEXT DEFAULT ''`、`created_at` / `updated_at`；UNIQUE `NULLS NOT DISTINCT (run_id, analysis_type, params_hash, input_hash, seed, metrics_version)`；**CHECK `(status='completed') = (body IS NOT NULL)`**、**CHECK `status<>'failed' OR error<>''`**；`BEFORE UPDATE` 触发器 `reports_completed_immutable` 拒绝改 completed 行（SQLSTATE 55000） | PG 已接线 |
+| `analysis.reports` | `report_id` | `run_id`、`analysis_type`（CHECK 七值；`walkforward` 于 2026-12-01 经前滚 `ALTER` 加入）、`status`（CHECK pending/running/completed/failed）、`metrics_version`、`params_hash CHAR(64)`、`input_hash CHAR(64)`、`seed BIGINT`（可空）、`body JSONB`、`error TEXT DEFAULT ''`、`created_at` / `updated_at`；UNIQUE `NULLS NOT DISTINCT (run_id, analysis_type, params_hash, input_hash, seed, metrics_version)`；**CHECK `(status='completed') = (body IS NOT NULL)`**、**CHECK `status<>'failed' OR error<>''`**；`BEFORE UPDATE` 触发器 `reports_completed_immutable` 拒绝改 completed 行（SQLSTATE 55000） | PG 已接线 |
 | `analysis.benchmarks` | `(code, adjustment_basis, dataset_hash)` | `source TEXT DEFAULT ''`、`registered_at`；**只存引用，不存行情本体**（行情归 data）；新 `dataset_hash` = 新一行，不覆盖 | PG 已接线，但**写方法生产调用为零**（SVC-AN-G2 处置见 §1.1；K7 于 2026-11-10 随 ADR-0005 挂起） |
 | `analysis.sensitivity_runs` | `report_id` → `analysis.reports` | `run_id`、`grid JSONB NOT NULL`、`points JSONB`（逐点结果，可空直到有结果）、`parent_job_id TEXT NOT NULL DEFAULT ''`（X5b 父作业，2026-10-25 加，`ALTER … ADD COLUMN IF NOT EXISTS`） | PG 已接线（提交落行 + 逐点回填已实现） |
 | `analysis.mc_runs` | `report_id` → `analysis.reports` | **`seed BIGINT NOT NULL`**、`n INTEGER CHECK (n>0)`、`method`（CHECK bootstrap/shuffle）、`input_hash CHAR(64)`、`summary JSONB NOT NULL` | PG 已接线（写入已实现） |
@@ -77,6 +77,9 @@ verified-by: 2026-11-11 代码-文档对齐审计（§4 core 迁移口径纠偏�
 - **只前滚**：已合并的语句不改；修错靠新增一条。
 - 每条必须可重入（`IF NOT EXISTS` / `IF EXISTS` / `CREATE OR REPLACE`），且能在空库上一次跑完。
 - 跨 schema 取数只走**只读视图或 API**；出现 `join` 别人的表就是边界腐化的第一信号。
+- **CHECK 扩值只能 DROP + ADD**：PG 没有「给已有 CHECK 加一个取值」的语法。`analysis_type` 扩到七值（`walkforward`，2026-12-01，V-27.P3）就是一对
+  `ALTER TABLE analysis.reports DROP CONSTRAINT IF EXISTS reports_analysis_type_check` +
+  `ADD CONSTRAINT reports_analysis_type_check CHECK (...)`；约束名与 `CREATE TABLE` 内联 CHECK 时 PG 自动生成的名字一致，`DROP IF EXISTS` 让空库与老库都能跑。
 - 结构变更的同步义务：本文件 + `docs/ARCHITECTURE.md` 的「数据归属」节必须同一次提交里更新。
 
 ## 5. 待定

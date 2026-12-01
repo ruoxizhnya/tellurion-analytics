@@ -97,6 +97,16 @@ var migrationStatements = []string{
 	// （docs/db-schema.md §4）。
 	`ALTER TABLE analysis.sensitivity_runs
 		ADD COLUMN IF NOT EXISTS parent_job_id TEXT NOT NULL DEFAULT ''`,
+
+	// WFA 报告出口（V-27.P3）：`analysis_type` 新增 `walkforward` 取值。
+	// PG 不支持给已有 CHECK 「加一个值」，只能 DROP + ADD；约束名用 CREATE TABLE
+	// 内联 CHECK 时 PG 自动生成的 `reports_analysis_type_check`，与原始那条指同一个
+	// 约束（DROP IF EXISTS 让空库 / 老库都能跑）。
+	`ALTER TABLE analysis.reports DROP CONSTRAINT IF EXISTS reports_analysis_type_check`,
+
+	`ALTER TABLE analysis.reports ADD CONSTRAINT reports_analysis_type_check
+		CHECK (analysis_type IN
+			('metrics','benchmark','attribution','sensitivity','montecarlo','correlation','walkforward'))`,
 }
 
 // Migrations 返回迁移语句的副本（调用方不能改到内部数组）。

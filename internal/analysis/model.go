@@ -127,6 +127,9 @@ const (
 	TypeSensitivity AnalysisType = "sensitivity"
 	TypeMonteCarlo  AnalysisType = "montecarlo"
 	TypeCorrelation AnalysisType = "correlation"
+	// TypeWalkForward 是滚动前向验证父作业的报告（V-27.P3 读面）。
+	// 它的 run_id 列放的是**父作业 id**：报告归属的坐标就是父记录，不是某一腿 run。
+	TypeWalkForward AnalysisType = "walkforward"
 )
 
 // Report 是 analysis.reports 的一行。

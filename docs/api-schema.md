@@ -29,12 +29,13 @@ verified-by: 2026-12-01 B2 前置腿（影子对照证据载荷改用 `tellurion
 | POST | `/api/analysis/sensitivity` | `{run_id, param_grid}` → 202 `{report_id, status:"pending", parent_job_id}`（**异步 job**；父作业 = X5b） |
 | POST | `/api/analysis/montecarlo` | `{run_id, n, seed, purpose?}` → 分布 / 置信区间（**异步 job**） |
 | POST | `/api/analysis/correlation` | `{run_ids[]}` → 相关性矩阵；加 `{baseline_run_ids[], candidate_run_id, window?, threshold?}` → 矩阵 + 滚动相关性判定（v2 P1c） |
+| POST | `/api/analysis/walkforward-report` | `{parent_job_id}` → **同步**产出 WFA 报告：读编排父记录 → 逐腿结果 → core 聚合 → 落内容寻址 → 回填父记录坐标；响应追加 `report_ref` / `report_hash`（v2 V-27.P3） |
 | GET | `/api/analysis/reports/{id}` | 报告（JSON / HTML） |
 | GET | `/api/analysis/reports/{id}/export?format=html\|csv` | 导出（**pdf 已裁为非目标**，见 `ARCHITECTURE.md` §9.7 R5） |
 
 > **进程探针（2026-10-26，SVC-AN-G0）**：`GET /healthz` 返回 `200 text/plain "ok"`，挂在 `internal/httpapi` 之外、**不经鉴权**（探针必须无凭证可用）。
 > 它只表示进程在监听，**不**表示上游已接线——上游缺失仍是端点级 `503 dependency_unavailable`。Dockerfile / compose 的 `HEALTHCHECK` 消费它。
-> 因此上表仍是**8 个分析端点**的契约面；`/healthz` 是部署面，不参与角色策略表。
+> 因此上表仍是**9 个分析端点**的契约面；`/healthz` 是部署面，不参与角色策略表。
 
 > **就绪探针（2026-11-07，SVC-AN-G1）**：`GET /readyz` 回答「能不能出报告」，与 `/healthz` 的「进程活着」分工固定：
 > ① PG 池可连；② `analysis.*` 五张表（reports / benchmarks / sensitivity_runs / mc_runs / attribution）已迁移；③ 四个上游端口（results / benchmarks / holdings / factors / queue）装齐。
@@ -65,6 +66,15 @@ verified-by: 2026-12-01 B2 前置腿（影子对照证据载荷改用 `tellurion
 - 有效样本不足（数据短于窗口，或请求的 `window` 低于 40）⇒ `409 insufficient_sample`，**不得**回落成默认通过；任一 run 不可用 / 点数不足沿用原有 4xx，不返回部分矩阵或部分滚动结果。
 - 窗口内任一序列方差为 0 ⇒ `409 run_result_incomplete`（`missing` = `non-degenerate returns of <candidate> / <baseline>`）。
 
+**walkforward-report 的报告出口（2026-12-01，v2 V-27.P3 / ADR-039 T1）**：
+
+- **显式同步**：一次 POST 就走完「读编排父记录 → 读逐腿 run 结果 → 调 core `POST /api/walkforward/metrics` 拿汇总 → 组装报告 → 落 `analysis.reports` → `PATCH /api/runs/parents/{id}/report` 回填坐标」。**不排后台任务、不轮询父作业、不挂父作业完成事件**——父作业的完成归编排，报告是本仓的读面产物。
+- **无指标算法**：`summary` 是 core 回执逐字段原样（`avg_test_sharpe` / `pass_rate` / `overfit_score` / `prob_no_overfit` / `stability_score` / `folds[].oos_vs_train` / `undefined_metrics`）；逐窗四值（`train_sharpe` / `test_sharpe` / `test_return` / `test_max_drawdown`）取自 run 结果里**上游已算**的字段。本仓不复制任何公式。
+- **半份结果不出报告**：父作业未终态、汇总缺窗、任窗 `pending` / `invalid` / `failed` 一律拒绝。`pending` ⇒ 409 `run_result_incomplete`（`missing=walkforward_windows`，`error` 点名折号）；`failed` ⇒ 409 `run_result_failed`（点名折号）；`invalid` ⇒ 409 `run_result_invalid` + `invalid_reasons`（逐窗点名）。
+- **内容寻址**：报告体落 `analysis.reports`（`analysis_type='walkforward'`, `run_id=parent_job_id`），`report_ref = analysis://walkforward-reports/<report_id>`，`report_hash` = 报告体**规范化再哈希**（结构体 canonical，不用 JSONB 落库字节——后者会被重排键序 / 改写数字格式）。
+- **同值重放幂等、换一份 409**：报告身份 = 父身份（`plan_hash` / 窗锁 / `oos_*`）+ 逐窗输入（run id、K9 状态、结果 hash、core 汇总 hash）。同值重放返回同一 `report_id` 与同一坐标（编排侧 200）；输入变了 ⇒ 新 `report_id`，写回被母记录以 **409 `report_conflict`** 拒掉 ⇒ 本仓原样上抛，**不重试、不覆盖、不删**新报告。
+- **父记录只存坐标**：编排的 `parent_jobs` 只记 `report_ref` / `report_hash`，指标内容只在本仓。
+
 **错误体（本轮契约化）**：`run_result_incomplete` 的响应带机器可读 `missing`（缺哪个输入），取值词表见 §6；其他错误码不带该字段。调用方**不应**解析 `error` 文本。
 
 **montecarlo 的合成数据用途纪律（2026-12-01，v2 W4 / I-V14.P6）**：
@@ -88,6 +98,7 @@ verified-by: 2026-12-01 B2 前置腿（影子对照证据载荷改用 `tellurion
 | `run_id` 不存在 | 404 `run_not_found` | 不返回空报告（空报告会被误读为"零收益"） |
 | 基准未登记 | 404 `benchmark_not_registered` | 不自动抓数据 |
 | 报告不存在 | 404 `report_not_found` | 不重试 |
+| WFA 父作业不存在（`walkforward-report`） | 404 `walkforward_parent_not_found` | 不重试：换 `parent_job_id`（父作业 id 拼错或已被清理都是终态） |
 | 回测结果 **invalid** | 409 `run_result_invalid` + `invalid_reasons` | **拒算**；不得当 completed（K9 三值原样透传） |
 | 回测结果 **failed** | 409 `run_result_failed` + `error` | 拒算；不当"可重试成功" |
 | 上游结果不完整（缺曲线 / holdings / 因子暴露 / artifact 口径） | 409 `run_result_incomplete` + `missing` | 拒算，不猜；`missing` 点名缺哪个输入（词表见 §6） |
@@ -118,6 +129,12 @@ verified-by: 2026-12-01 B2 前置腿（影子对照证据载荷改用 `tellurion
 | orchestration X5b 提交（`SensitivityQueue.Submit`） | 非 `200`/`202` / 连接失败 / 空 `parent_job_id` | `503 dependency_unavailable` |
 | orchestration X5b 查询（`SensitivityQueue.Status`） | `404` | 报告落 `failed`（父作业不存在是终态，**不是** wire 4xx） |
 | orchestration X5b 查询 | 其他非 2xx / 连接失败 | 保持 `pending`（瞬时故障不写成终态，下次读继续推进） |
+| orchestration 父记录读取（`WalkForwardParents.Get`） | `404` | `404 walkforward_parent_not_found` |
+| orchestration 父记录读取 | 其他非 2xx / 连接失败 / 解码失败 | `503 dependency_unavailable` |
+| orchestration 报告坐标写回（`WalkForwardParents.SetReport`） | `409` + `code=report_conflict` | `409 report_conflict`（不可覆盖，**不重试**） |
+| orchestration 报告坐标写回 | `404` | `404 walkforward_parent_not_found` |
+| orchestration 报告坐标写回 | 其他非 2xx（含未知 409 code）/ 连接失败 | `503 dependency_unavailable` |
+| core WFA 聚合（`WalkForwardMetrics.Aggregate`） | **任意**非 2xx / 连接失败 / 解码失败 | `503 dependency_unavailable`（本仓已按契约给齐四值，仍失败 ⇒ 端点未升级 / 口径不匹配，调用方改不了请求） |
 
 **不向上游透传 401/403**：上游凭证配错在调用方看来是 `503`（部署态）或 `409`（数据态），调用方不需要、也不应该知道上游鉴权细节——那是运维面。**唯一例外**是上游 404 的语义差异（结果 = 该 run 不存在；artifact = 该输入缺失），上表已分开。
 
@@ -152,6 +169,8 @@ verified-by: 2026-12-01 B2 前置腿（影子对照证据载荷改用 `tellurion
 - `POST /correlation` **不返回部分矩阵**：任一 run 不可用（缺 / invalid / failed / 点数不足）即整体拒绝。
 - `POST /correlation` 的滚动参数（`baseline_run_ids` / `candidate_run_id` / `window` / `threshold` / 口径版本）全部进 `params_hash`：参数一变就是新报告，不复用旧判定；纯矩阵模式的哈希形状不变（历史报告仍可复用）。
 - 归因报告里的 `residual` 是**独立字段**，不得摊进 `contributions`；它同时落 `analysis.attribution`（`db-schema.md` §1）。
+- `POST /walkforward-report` 的报告身份 = 父身份（`plan_hash` / 测试窗锁 hash / `oos_status` / `oos_valid`）+ 逐窗输入（run id、K9 状态、结果 hash）+ core 汇总 hash。同值重放 ⇒ 同一 `report_id` 与同一坐标，**不重复落行**；core 口径变了（同一批逐窗输入算出不同汇总）⇒ 新报告，写回被父记录 409 拒掉——这是要的响度，不是 bug。
+- 写回父记录（`PATCH /api/runs/parents/{id}/report`）的语义是**不可覆盖**：同值 200、异值 409 `report_conflict`。本仓**不重试**、不覆盖、也不删除刚按内容寻址落库的新报告（它有独立 `report_id`，是这次输入的真实产物）。
 - 只读 GET 与导出可任意重试；导出未完成报告 → 409。
 
 ## 4. 版本与兼容
@@ -249,6 +268,7 @@ verified-by: 2026-12-01 B2 前置腿（影子对照证据载荷改用 `tellurion
 | `benchmark_sector_returns` | 基准分行业收益缺失 |
 | `factor_exposures` | 因子暴露为空 |
 | `factor_exposures.dataset_hash` | 因子数据集缺版本身份 |
+| `walkforward_windows` | WFA 父作业未终态 / 汇总缺窗 / 有窗 `pending`（`Detail` 与 wire `error` 点名折号）；逐腿 run 读取失败也归这条 |
 
 新增标识必须先改本节（`writeError` 原样透出 `IncompleteError.Missing`，无兜底映射）。
 
