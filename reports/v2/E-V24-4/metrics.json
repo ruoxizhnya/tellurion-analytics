@@ -1,0 +1,12 @@
+{
+  "aligned_corr": 0.996472546962216,
+  "aligned_pass": true,
+  "caliber": "plateau.neighborhood.v1",
+  "eid": "E-V24-4",
+  "grid_id": "grid-ma-cross-v1",
+  "min_samples": 5,
+  "points": 9,
+  "reversed_corr": -1,
+  "reversed_pass": false,
+  "threshold": 0.3
+}

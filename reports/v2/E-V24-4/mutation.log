@@ -1,0 +1,39 @@
+# E-V24-4 破坏验证日志（I-V24.P5 IS/OOS 相关性联动）
+
+依据：设计 §3 E-V24-4 行（`[R]`：`reports/v2/E-V24-4/plateau-oos.md` + 门禁；失败条件「相关性缺失」）。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿，全程在 `%TEMP%` 副本（`$env:TEMP\an-mut`）里做。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis -run "TestPlateauOOS" -count=1
+ok  	tellurion-analytics/internal/analysis	0.069s
+exit 0
+```
+
+## 破坏 1：把「相关 ≥ 阈值」写死为通过（无关也给稳定结论）
+
+文件：`internal/analysis/plateau.go`
+原始 SHA256：`059E46F9E443B65B9F46FEDB3F497E4A3D91249C3483C1ED8180687E7C35CC72`
+
+改坏点：`out.Pass = corr >= threshold` 改成 `out.Pass = true`
+（= IS/OOS 相关系数 −1 也照样宣称参数稳定）。
+
+```
+$ go test ./internal/analysis -run "TestPlateauOOS" -count=1
+--- FAIL: TestPlateauOOS (0.00s)
+    plateau_oos_test.go:48: 反向序列必须不通过：corr=-1.0000
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.071s
+exit 1
+```
+
+还原：把仓内 `internal/analysis/plateau.go` 原样拷回副本
+还原后 SHA256：`059E46F9E443B65B9F46FEDB3F497E4A3D91249C3483C1ED8180687E7C35CC72`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis -run "TestPlateauOOS" -count=1
+ok  	tellurion-analytics/internal/analysis	0.069s
+exit 0
+```
