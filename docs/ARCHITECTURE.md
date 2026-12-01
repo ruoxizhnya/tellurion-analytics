@@ -1,7 +1,7 @@
 ---
 status: active
 last-verified: 2026-12-01
-verified-by: 2026-12-01 ANALYTICS-V2-W3：§10.1 记录 W3 analytics 侧落地现状（TCA / 参数高原与 PBO / 影子增量 / 切片归因 / 边际贡献的内部能力、caliber id、`reports/v2/` 证据与两套 `TestV2Evidence` 门禁、外仓腿归属）；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§9.4 correlation 行补滚动判定入参 / 响应 / 错误码与口径，§9.6 增滚动口径版本策略；此前：2026-11-30 文档复核（新增 v2 目标指针 / 目标增量节与本次治理修复；仅文档复核，未重验代码现状）；此前：主任裁决 A（ADR-0005）：定位独立只读分析服务/参考实现，core 指标实现不迁移；此前 H6（R2 owner 落本仓（§9.7 R2 + §5 依赖方向）；`service` 服务间角色入策略表，ADR-0004）
+verified-by: 2026-12-01 ANALYTICS-V2-W3-WFA-RECORD：§10.1 增 `I-V27.P4` 逐折记录行（请求 / 回执 / 逐折记录 / 汇总四层比对与折 hash；`E-V27-2` 产物 `reports/v2/E-V27-2/`）；此前：2026-12-01 ANALYTICS-V2-W3：§10.1 记录 W3 analytics 侧落地现状（TCA / 参数高原与 PBO / 影子增量 / 切片归因 / 边际贡献的内部能力、caliber id、`reports/v2/` 证据与两套 `TestV2Evidence` 门禁、外仓腿归属）；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§9.4 correlation 行补滚动判定入参 / 响应 / 错误码与口径，§9.6 增滚动口径版本策略；此前：2026-11-30 文档复核（新增 v2 目标指针 / 目标增量节与本次治理修复；仅文档复核，未重验代码现状）；此前：主任裁决 A（ADR-0005）：定位独立只读分析服务/参考实现，core 指标实现不迁移；此前 H6（R2 owner 落本仓（§9.7 R2 + §5 依赖方向）；`service` 服务间角色入策略表，ADR-0004）
 ---
 
 # 架构 — tellurion-analytics
@@ -246,10 +246,11 @@ tellurion-analytics ──(只读)──► core / run（结果）
 | I-V25.P3/P5（E-V25-2） | `benchmark.go` 追加预注册指标表（封存指纹、封存后改口径拒绝）；`shadow.go`：ΔSharpe / ΔMaxDD / ΔTurnover / 容量 + bootstrap 区间与主指标 verdict | `shadow.delta.v1`；`MinShadowSamples=20` | `reports/v2/E-V25-2/` |
 | I-V26.P1–P6（E-V26-1~3） | `slices.go`：切片定义版本化、按切片指标与 CI、小样本纪律、行业 / 风格 / 成本分解含显式残差、标准报告切片章节与交易清单、切片证据导出 | `slices.regime.v1`；`MinSliceSamples=20`；`SliceAttributionTolerance=1e-9` | `reports/v2/E-V26-{1,2,3}/` |
 | I-V05.P3（E-V05-2） | `contribution.go`：数据源 / 因子的边际贡献（IC + CI、ΔSharpe / ΔMaxDD / ΔTurnover），样本不足标「不可判定」 | `contribution.marginal.v1`；`MinContributionSamples=20` | `reports/v2/E-V05-2/` |
+| I-V27.P4（E-V27-2） | `wfa_record.go`：消费 core `pkg/backtest/walkforward` 的折叠计划，逐折记录请求 / 执行器回执 / 指标 / 交易 / 快照身份 / 折 hash；`VerifyWFARecords` 比对 plan / received / records / summary 四层，缺回执或改区间 / 参数 / 快照 hash / 折 hash / 汇总任一即 `ErrWFARecordMismatch`（不产报告）；身份未登记或缺 `dataset_snapshot_hash` 的折记 `unusable` 并写原因，不产指标 | —（本层无阈值：`completed` / `unusable`；折 hash = SHA-256(canonical JSON)） | `reports/v2/E-V27-2/` |
 
 **门禁（两套 `TestV2Evidence`）**：`internal/repoguard` 的 R-A~R-G 与 core / data / risk 同源，登记面为 `reports/v2/COVERAGE.md` + `COVERAGE.d/`；`internal/analysis` 的一套管报告含 E-ID、「实测」与生成方式，`metrics.json` 与渲染数字一致，E-ID 目录与代码内清单一一对应。重录走 `ANALYTICS_UPDATE_V2_REPORTS=1 go test ./internal/analysis -run <TestName>`，入库版本逐字节比对（漂移即红）。
 
-**外仓腿（本仓未覆盖，`COVERAGE.d/w3-analytics-analysis.md` 逐条标注归属）**：`I-V37.P4`（core `pkg/marketimpact` + risk 回写审批）、`I-V24.P6`（orchestration 网格预算 / 缓存）、`I-V25.P1/P2/P6`（core `pkg/backtest` + strategy 的基线身份 / 口径锁定 / 晋级门）与 `I-V25.P4`（orchestration 影子任务）、`I-V26.P6` 的 core `pkg/risk` 消费腿。
+**外仓腿（本仓未覆盖，`COVERAGE.d/w3-analytics-analysis.md` 逐条标注归属）**：`I-V37.P4`（core `pkg/marketimpact` + risk 回写审批）、`I-V24.P6`（orchestration 网格预算 / 缓存）、`I-V25.P1/P2/P6`（core `pkg/backtest` + strategy 的基线身份 / 口径锁定 / 晋级门）与 `I-V25.P4`（orchestration 影子任务）、`I-V26.P6` 的 core `pkg/risk` 消费腿、`I-V27.P1/P2/P3`（core `pkg/backtest/walkforward` 的折叠 / purge-embargo / 测试窗锁定）与 `I-V27.P5/P6`（`E-V27-3` 的 OOS 汇总与差异解释）。
 
 **边界（ADR-048）**：账本分解权威在 core `pkg/ledger`，本仓只聚合不重算；净值 / 回撤 / Sharpe 权威在 core `pkg/backtest/metrics`，本仓只做带 `metric_caliber_id` 的参考实现；改公式 = 新 caliber id。
 
