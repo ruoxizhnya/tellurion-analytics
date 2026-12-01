@@ -1,0 +1,23 @@
+{
+  "as_of": "2026-12-01T00:00:00Z",
+  "caliber": "真实数据集（独立 data 实例 export，1d/qfq）；kit process.FitGBM/FitOU + Diagnose；dt=1/252；缺 symbol 不补零",
+  "data_version": "1d:2025-12-31+n=5814#c=5d6a8ba14da5112f",
+  "data_version_registered": true,
+  "dataset_snapshot_hash": "9f533021d1b0c1aa02e258e457a28c0aff511083f0dedca7f9468dc8f4a3d8e4",
+  "eid": "E-V06-2",
+  "export_id": "9e674f02fab7cd11",
+  "export_sha256": "9ed066bf43810ccfa28d0489d47f6ef3e91e453b3e005d8991bbe346efe47c61",
+  "fixture_bytes": 862088,
+  "gbm_fits": 6,
+  "gbm_usable": 1,
+  "mean_gbm_volatility": 0.2769103200424678,
+  "mean_ou_mean_reversion": 3.960641175104459,
+  "ou_fits": 6,
+  "ou_usable": 5,
+  "pit_violations": 0,
+  "resolved_at": "2026-12-01T02:49:41.892498Z",
+  "rows": 2904,
+  "skipped": 0,
+  "source": "export",
+  "symbols": 6
+}

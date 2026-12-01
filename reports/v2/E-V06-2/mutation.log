@@ -1,0 +1,58 @@
+# E-V06-2 破坏验证日志（真实数据校准报告）
+
+依据：设计 §1 V-06「校准取数落点」+ TASKS `ANALYTICS-V2-W4-CALIBRATION` ④（身份缺失不得复用、缺 symbol 不补零、逐行 `visible_at <= as_of`）。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿。全程在独立临时副本（`%TEMP%\an-e-v06-2-mut`）执行，不动共享工作树。
+
+基线（仓内原文）：
+- `internal/upstream/calibration.go` SHA256：`8B191FC374CD969E4D30EB0D6A1EAB229D5AECA7916A6FE5A5524E7F468E2437`
+- `internal/analysis/process_calibration.go` SHA256：`4CB07E979422E073DED7A0DF359DA2FF8A491677FB1E63C4B29136FCA12750A6`
+
+## 破坏 1：身份 404 不再显式失败（退回依赖不可用）
+
+改坏点：`if code == codeDatasetIdentityNotRegistered {` → `if false && code == codeDatasetIdentityNotRegistered {`
+
+```
+$ go test ./internal/upstream -run TestCalibrationFetchRejectsUnregisteredIdentity -count=1
+--- FAIL: TestCalibrationFetchRejectsUnregisteredIdentity (0.01s)
+    calibration_test.go:154: identity 404 必须是显式未登记：dependency unavailable: identity for 9f533021d1b0c1aa02e258e457a28c0aff511083f0dedca7f9468dc8f4a3d8e4 returned 404 "dataset_identity_not_registered"
+FAIL
+exit code 1
+```
+
+## 破坏 2：缺 symbol 补零（拿一个假收盘价填进去）
+
+改坏点：`CalibrateProcesses` 的票池循环里，`ds.Bars[symbol]` 为空时先塞 `{Date: ds.AsOf, Close: 100, VisibleAt: ds.AsOf}` 再校准。
+
+```
+$ go test ./internal/analysis -run TestCalibrateProcessesSkipsAbsentSymbolWithoutZeroFill -count=1
+--- FAIL: TestCalibrateProcessesSkipsAbsentSymbolWithoutZeroFill (0.00s)
+    process_calibration_test.go:116: 缺 symbol 不得产出参数或零序列：{Symbol:000001.SZ Observations:1 InvalidRows:0 FirstDate:2024-01-02 00:00:00 +0000 UTC LastDate:2024-01-02 00:00:00 +0000 UTC SkipReason:有效行不足（1 行，至少 2 行） GBM:<nil> OU:<nil>}
+FAIL
+exit code 1
+```
+
+## 破坏 3：去掉逐行 PIT 闸门
+
+改坏点：`if bar.VisibleAt.After(asOf) {` → `if false && bar.VisibleAt.After(asOf) {`
+
+```
+$ go test ./internal/upstream -run TestCalibrationFetchRejectsPITViolation -count=1
+--- FAIL: TestCalibrationFetchRejectsPITViolation (0.01s)
+    calibration_test.go:276: 未来行必须拒绝整份快照：<nil>
+FAIL
+exit code 1
+```
+
+## 还原
+
+把仓内原文逐字节写回副本。还原后 SHA256：
+- `internal/upstream/calibration.go`：`8B191FC374CD969E4D30EB0D6A1EAB229D5AECA7916A6FE5A5524E7F468E2437`（与基线一致）
+- `internal/analysis/process_calibration.go`：`4CB07E979422E073DED7A0DF359DA2FF8A491677FB1E63C4B29136FCA12750A6`（与基线一致）
+
+```
+$ go test ./internal/upstream -run TestCalibrationFetch -count=1
+ok  	tellurion-analytics/internal/upstream	0.095s
+$ go test ./internal/analysis -run TestCalibrat -count=1
+ok  	tellurion-analytics/internal/analysis	0.089s
+exit code 0
+```
