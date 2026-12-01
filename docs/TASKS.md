@@ -133,7 +133,7 @@ verified-by: 2026-12-01 v2.0 W3 `ANALYTICS-V2-W3-WFA-SUMMARY`（`I-V27.P5/P6` / 
 
 ##### ANALYTICS-V2-W3-WFA-REPORT · 异步 WFA 报告出口 [P1] ✅ 2026-12-01
 
-> 施工记录：见本条所在提交（`internal/analysis/wfa_report.go` + `internal/analysis/ports.go` + `internal/upstream/wfa_report.go` + `internal/httpapi/api.go` + `internal/analysis/ddl.go`；测试 `wfa_report_test.go`（analysis / httpapi / upstream））。外仓前置：core `POST /api/walkforward/metrics`（commit `e0f968e`，指标唯一口径）、编排 `PATCH /api/runs/parents/{id}/report`（commit `73092d2`，不可覆盖语义）。
+> 施工记录：`b1e5d3d`（`internal/analysis/wfa_report.go` + `internal/analysis/ports.go` + `internal/upstream/wfa_report.go` + `internal/httpapi/api.go` + `internal/analysis/ddl.go`；测试 `wfa_report_test.go`（analysis / httpapi / upstream））。外仓前置：core `POST /api/walkforward/metrics`（commit `e0f968e`，指标唯一口径）、编排 `PATCH /api/runs/parents/{id}/report`（commit `73092d2`，不可覆盖语义）。
 >
 > - **实测**：两窗完成的父作业 ⇒ 一份 `completed` 报告 + 坐标写回一次；同值重放 ⇒ 同一 `report_id`、`PutReport` 只 1 次、坐标两次同值；换输入 ⇒ 新 `report_id` + 写回 409 上抛，新报告仍在库里；invalid / failed / pending 窗逐条点名折号且**不调 core、不落报告**。
 > - **渲染**：`report_hash` 走「结构体 canonical 再哈希」，用例模拟 JSONB 重排键序后仍得同值（直接哈希落库字节会假冲突）。
