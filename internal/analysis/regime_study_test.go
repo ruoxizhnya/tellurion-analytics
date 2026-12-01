@@ -236,7 +236,7 @@ func renderRegimeStudy(adopted, refused RegimeStudyReport) string {
 			v2Bps(row.ISSharpe) + " | " + v2Bps(row.OOSSharpe) + " | " + v2Bool(row.Stable) + " | " + row.Note + " |\n")
 	}
 
-	b.WriteString("## 2. OOS 增量（实测，只用 IS 选包）\n\n")
+	b.WriteString("\n## 2. OOS 增量（实测，只用 IS 选包）\n\n")
 	b.WriteString("| 夹具 | 选包 | routed Sharpe | 基线 Sharpe | ΔSharpe | 区间 | improved | verdict |\n|---|---|---|---|---|---|---|---|\n")
 	for _, r := range []RegimeStudyReport{adopted, refused} {
 		name := "结构性优势稳定"

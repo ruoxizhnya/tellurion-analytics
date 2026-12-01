@@ -1,7 +1,7 @@
 # E-V38-1 · 必亏环境识别（OOS 识别 + 误报/漏报）
 
 - 生成方式：`go test ./internal/analysis -run TestFailureRegimeStudyEvidence -count=1 -v` 的真实计算结果。
-- 口径 `failure_regime.study.v1`：规则全部成立即识别；OOS 段误报率 > 25.0000% 或漏报率 > 25.0000% ⇒ 不采用；无 OOS ⇒ 不采用。
+- 口径 `failure_regime.study.v1`：规则全部成立即识别；OOS 段误报率 > 25% 或漏报率 > 25% ⇒ 不采用；无 OOS ⇒ 不采用。
 - 输入为 200 期夹具（calm/stress 交替），规则 `volatility >= 阈值`，OOS 段 100 期。
 
 ## 1. 三种夹具的判定（实测）

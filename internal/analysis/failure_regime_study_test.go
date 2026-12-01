@@ -4,6 +4,7 @@ package analysis
 
 import (
 	"math/rand"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -271,8 +272,8 @@ func renderFailureStudy(precise, loose, noOOS FailureStudyReport) string {
 	b.WriteString("# E-V38-1 · 必亏环境识别（OOS 识别 + 误报/漏报）\n\n")
 	b.WriteString("- 生成方式：`go test ./internal/analysis -run TestFailureRegimeStudyEvidence -count=1 -v` 的真实计算结果。\n")
 	b.WriteString("- 口径 `" + precise.Caliber + "`：规则全部成立即识别；OOS 段误报率 > " +
-		v2Bps(MaxFailureFalsePositiveRate*100) + "% 或漏报率 > " + v2Bps(MaxFailureFalseNegativeRate*100) +
-		"% ⇒ 不采用；无 OOS ⇒ 不采用。\n")
+		pctOf(MaxFailureFalsePositiveRate) + " 或漏报率 > " + pctOf(MaxFailureFalseNegativeRate) +
+		" ⇒ 不采用；无 OOS ⇒ 不采用。\n")
 	b.WriteString("- 输入为 200 期夹具（calm/stress 交替），规则 `volatility >= 阈值`，OOS 段 100 期。\n\n")
 
 	b.WriteString("## 1. 三种夹具的判定（实测）\n\n")
@@ -310,3 +311,6 @@ func renderFailureStudy(precise, loose, noOOS FailureStudyReport) string {
 		"`tellurion-risk:internal/event`，均未交付 ⇒ 本文件不评估切换与审计。\n")
 	return b.String()
 }
+
+// pctOf 把比例渲染成整数百分比（报告头用）。
+func pctOf(v float64) string { return strconv.FormatFloat(v*100, 'f', 0, 64) + "%" }
