@@ -27,7 +27,7 @@ verified-by: 2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§1 correlation �
 | POST | `/api/analysis/benchmark` | `{run_id, benchmark_code}` → 超额 / IR / 跟踪误差 / 滚动对比 |
 | POST | `/api/analysis/attribution` | `{run_id, method: brinson\|factor}` → 归因表 |
 | POST | `/api/analysis/sensitivity` | `{run_id, param_grid}` → 202 `{report_id, status:"pending", parent_job_id}`（**异步 job**；父作业 = X5b） |
-| POST | `/api/analysis/montecarlo` | `{run_id, n, seed}` → 分布 / 置信区间（**异步 job**） |
+| POST | `/api/analysis/montecarlo` | `{run_id, n, seed, purpose?}` → 分布 / 置信区间（**异步 job**） |
 | POST | `/api/analysis/correlation` | `{run_ids[]}` → 相关性矩阵；加 `{baseline_run_ids[], candidate_run_id, window?, threshold?}` → 矩阵 + 滚动相关性判定（v2 P1c） |
 | GET | `/api/analysis/reports/{id}` | 报告（JSON / HTML） |
 | GET | `/api/analysis/reports/{id}/export?format=html\|csv` | 导出（**pdf 已裁为非目标**，见 `ARCHITECTURE.md` §9.7 R5） |
@@ -66,6 +66,12 @@ verified-by: 2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§1 correlation �
 - 窗口内任一序列方差为 0 ⇒ `409 run_result_incomplete`（`missing` = `non-degenerate returns of <candidate> / <baseline>`）。
 
 **错误体（本轮契约化）**：`run_result_incomplete` 的响应带机器可读 `missing`（缺哪个输入），取值词表见 §6；其他错误码不带该字段。调用方**不应**解析 `error` 文本。
+
+**montecarlo 的合成数据用途纪律（2026-12-01，v2 W4 / I-V14.P6）**：
+
+- 请求新增可选 `purpose`：缺省 = `stress_only`（唯一允许值）；`tuning` / 参数搜索 / 晋级等任何其他值 ⇒ **`400 invalid_params`**，且**不落报告**（不能留一份「看起来正常」的报告再解释用途）。
+- 报告载荷新增三项，缺一即视为旧版：`usage`（恒 `stress_only`）、`usage_note`（人读的用途声明）、`caliber`（`montecarlo.stress.v1`）。
+- `purpose` **不进** `params` 指纹：它是纪律标记而非计算输入，显式 `stress_only` 与缺省必须是同一 `report_id`。同一 `(run_id, n, seed)` ⇒ 同一报告身份与同一字节（`reports/v2/E-V14-3/reproducibility.md` 有实测）。
 
 ## 2. 错误码与 fail-closed 语义
 

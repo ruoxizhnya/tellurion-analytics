@@ -231,7 +231,7 @@ tellurion-analytics ──(只读)──► core / run（结果）
 
 > 本节只记**本仓在 v2.0 中会多做什么**，是目标而非现状；现行行为以上文与三份契约为准。v2.0 的唯一目标真相在 `tellurion-docs:docs/design/v2-0-target-architecture.md`，本仓不复制其正文；施工只认 `tellurion:docs/TASKS.md` 的工单，所需 ADR 未 `Accepted` 前不得当成已批准，未触发不建设。（2026-11-30 增补）
 
-- **本仓增量**：提供只读对照；仅启动动态路由时增加显式 `seed` 的 Block Bootstrap 等压力检验。
+- **本仓增量**：提供只读对照；启动动态路由后增加显式 `seed` 的压力检验（**2026-12-01 W4 已落**：见 §10.2，`internal/analysis/stress` 的块重抽样 / 场景库 / 风格化事实；动态路由本身仍在 core）。
 - **门禁关联**：P1c（策略间滚动相关性判定入口归本仓，ODR-075 D3；**已落 2026-11-30**，`POST /api/analysis/correlation` 增滚动判定）、P2a（规则 / HMM 确定性基线对照，仅启动动态路由时）、P2b。
 - **不变边界**：不接管 core 指标权威；纯只读、无 `seed` 的随机禁止；不改回测结果。
 
@@ -252,3 +252,23 @@ tellurion-analytics ──(只读)──► core / run（结果）
 **外仓腿（本仓未覆盖，`COVERAGE.d/w3-analytics-analysis.md` 逐条标注归属）**：`I-V37.P4`（core `pkg/marketimpact` + risk 回写审批）、`I-V24.P6`（orchestration 网格预算 / 缓存）、`I-V25.P1/P2/P6`（core `pkg/backtest` + strategy 的基线身份 / 口径锁定 / 晋级门）与 `I-V25.P4`（orchestration 影子任务）、`I-V26.P6` 的 core `pkg/risk` 消费腿。
 
 **边界（ADR-048）**：账本分解权威在 core `pkg/ledger`，本仓只聚合不重算；净值 / 回撤 / Sharpe 权威在 core `pkg/backtest/metrics`，本仓只做带 `metric_caliber_id` 的参考实现；改公式 = 新 caliber id。
+
+### 10.2 2026-12-01 v2.0 W4 analytics 侧落地（现状）
+
+> 本节记 W4 已落的**内部能力**（纯函数 + 报告渲染）。W4 唯一的对外契约变化是 montecarlo 载荷加 `usage` / `usage_note` / `caliber`（见 `api-schema.md` §1），其余能力走 `go test` 与 `reports/v2/` 证据。
+
+| 工单 | 能力（`internal/analysis`） | 口径 id / 常量 | 证据 |
+|---|---|---|---|
+| I-V14.P1（E-V14-1/E-V14-2） | `stress/bootstrap.go`：`moving_block` 与平稳（Politis-Romano）块重抽样，块长无效 / 路径数越界 / 未知方法一律 400；`EvaluateSurvival` 按「回撤不越界且期末不跌破」统计数千路径生存率 | `stress.bootstrap.v1`、`stress.survival.v1`；`MaxStressPaths=20000`、`MinBootstrapSamples=2` | `reports/v2/E-V14-{1,2}/` |
+| I-V14.P3 | `stress/regime.go`：按源序列 regime 时间轴做块内同 regime 抽取；标签缺版本 / 缺标签 / 期数不符 / 空标签 ⇒ **回退全样本并标 `Fallback` + 点名原因** | `stress.regime.v1` | `reports/v2/E-V14-1/` |
+| I-V14.P4 | `stress/scenarios.go`：四类版本化场景（流动性枯竭 / 跳空 / 相关性上升 / 波动突变），参数闭集、窗口越界与缺版本拒绝，入参面板深拷贝 | `stress.scenarios.v1` | `reports/v2/E-V14-1/` |
+| I-V14.P5 | `stress/facts.go`：五条风格化事实（均值 / 波动 / 超额峰度 / 左尾 q05 / 波动聚集）逐条判，任一不过即 `adopted=false` | `stress.facts.v1`；`MinFactSourceSamples=60` | `reports/v2/E-V14-1/` |
+| I-V14.P6（E-V14-3） | `montecarlo.go` + `report.go`：报告体自证用途（`usage` / `usage_note` / `caliber`）；`ValidateSyntheticUsage` 只放行 `stress_only`，调参 / 晋级用途入口 400 且不落报告；同参复现同一报告身份与字节 | `montecarlo.stress.v1` | `reports/v2/E-V14-3/` |
+| I-V08.P5（E-V08-3） | `regime_study.go`：逐 regime 稳定性（样本量与 IS/OOS Sharpe），**只用 IS 选包**、OOS 段按 regime 路由并与规则基线比 ΔSharpe + bootstrap 区间；无增益 / OOS 不足 ⇒ `keep_rules` 并记录增量 | `regime.study.v1`；`MinRegimeSamples=20`、`RegimeStabilityTolerance=0.5` | `reports/v2/E-V08-3/` |
+| I-V38.P3（E-V38-1） | `failure_regime_study.go`：版本化识别规则在 OOS 段的 TP/FP/FN/TN、误报率 / 漏报率；特征缺失计入 `undetermined`；无 OOS 或零触发 ⇒ `refused` | `failure_regime.study.v1`；`MinFailureSamples=20`、误报 / 漏报上限各 25% | `reports/v2/E-V38-1/` |
+
+**边界（合成数据）**：`internal/analysis/stress` 只生成与检验——不读上游、不写任何表、不进 HTTP 路由；合成数据**只许压力与风险边界**，不得进参数选择 / 调优 / 晋级（I-V14.P6 的拒绝点落在请求的用途字段上，不是文档里的一句劝告）。
+
+**挂起（有明确重开条件，`COVERAGE.d/w4-analytics-stress-study.md` 逐条标注）**：`I-V14.P2`（GARCH/GJR 估计）依赖 kit `statistics/process`（`I-V06.P1` 估计器库），未交付 ⇒ 本仓不另写估计器替代；`E-V06-2`（真实数据校准报告，落本仓 `process_calibration.go`）消费 `I-V06.P1/P2` 的估计器与诊断输出，同样未开工。
+
+**外仓腿（本仓未覆盖）**：`I-V08.P1/P3/P4`（core `pkg/risk` 特征、滤波、路由）、`I-V38.P1/P4/P5`（core 特征与滞后确认 / 影子记录）、`I-V38.P2/P6`（risk 规则阈值登记与审计）、`I-V08.P2/P6` 与 `I-V14.P2`（kit `statistics/process`）。

@@ -1,7 +1,7 @@
 ---
 status: active
-last-verified: 2026-11-30
-verified-by: 2026-11-30 K7 重开条件复核（不成立：RegisterBenchmark 生产调用方仍为 0，只有定义/测试/core 冻结守卫注释）+ 「动态选包 ADR」引用口径订正（目标 §9 已为「未起草·判定不起草」，不再写「待裁决」）；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION ✅（commit `4e4eaee`：扩既有 `POST /api/analysis/correlation` 加滚动判定，响应 `rolling[]`/`max_corr`/`pass`/`method_version`=rolling-pearson.v1，样本不足新增 `409 insufficient_sample`；api-schema / ARCHITECTURE / dataflow 三件同步；analysis 包 81.1%、新增语句 100%，破坏验证真做真还原）；此前：2026-11-30 ODR-075 D3 落账（P1c 滚动相关性判定归本仓：`ANALYTICS-V2-P1C-ROLLING-CORRELATION` ⛔→⬜，扩既有 `POST /api/analysis/correlation` 加滚动窗口/阈值/`pass`/`method_version`，`pass` 仅作机器证据、决定权归门禁记录；Block Bootstrap 不立项——仅启动动态路由时触发，ADR 未立）；此前：2026-11-13 档 4/档 5 两单收口 ✅——`ANALYTICS-CI-GATES`：CI 起 `postgres:16` service + `pg_isready`，注入 `ANALYTICS_TEST_DSN`（临时库 `tellurion_analytics_test`，非部署库），库侧 **9 条**用例由 SKIP 转 PASS（带 DSN 112 PASS/1 SKIP，无 DSN 103 PASS/10 SKIP；余 1 条需 `ORCHESTRATION_TEST_DSN` 按设计 skip），迁移走内嵌 `Migrate`（CI 不另设迁移步），`-p 1` 避免 `Migrate` DDL 与并发事务真 deadlock（40P01 实测）；覆盖率门 **72%** = 隔离 PG 实测 **77.1%** 取整 77 - 5，如实边界：单文件最大影响 4.6 点（`sensitivity_test.go` ⇒ 72.5%），5 点余量防累计漂移、删到破坏编译的测试文件则 CI 步 EXIT=1 红；`AN-SERVICE-PROBE-NAME`：`SERVICE.md:80/:100` 与 `docs/runbook.md:236` 现状陈述改 `/healthz`，活跃文档 0 处把现状探针写成 `/health`。此前：2026-11-13 五角审查档 4 立单（只立单不施工）——新立 `ANALYTICS-CI-GATES`；档 5 新立 `AN-SERVICE-PROBE-NAME`；此前：2026-11-12 挂起任务处置批次（主任指令）——K7 维持 ⏸（零写者未变）；§一 补归档挂起腿指针（ANALYTICS-METRIC-DRIFT 真实 run artifact 腿，ADR-039 T2 前置）。此前： 2026-11-12 `X-DEP-BUMP-CONSUMERS` 回补 `govulncheck` 门（首轮 `19a2246` 只升 pin 未加门，本次补 CI 步并真做降版破坏验证）；W7 两单收口：`AN-GRACEFUL-SHUTDOWN` ✅（`signal.NotifyContext` + 10s 有界 drain + 两条真 listener 用例与真破坏验证）、`AN-REPORT-CONFLICT-409` ✅（`classify` 增 `409 report_conflict` + api-schema §2/§3 词表与幂等语义 + 用例与真破坏验证），原文与施工记录均移入归档；2026-11-11 全面审查 W7 台账立单（A5 授权）——新立 2 条六字段单，证据坐标引 ODR-072 / ODR-069（`tellurion-docs:docs/archive/odr/`）；W5-F6 原派的 `AN-READYZ-PROBE` 经实测证伪撤销（analytics compose 已是 HTTP `/healthz`，弱探针实属 strategy，见 ODR-072 订正注记）。此前 2026-11-11 `ANALYTICS-METRIC-DRIFT` ✅（跨仓 ADR-039 §3 D4-T2 量测前置：`testdata/core-run-metrics.golden.json`（`kind=synthetic_nav`，core 权威实现产出）+ `TestComputedMetrics_NoDriftAgainstCoreGolden` 三指标对拍 + 阈值边界用例；破坏验证真做真还原；真实 run artifact 腿 ⏸ 见归档重开条件）；QT-43 收口 ✅（2026-11-10：⑤ 三条判据逐条点名用例 + 真库/真 core 腿均已成立；剩余项逐条定性为 ⑥ 边界外或不可逆历史数据——token 跨仓分发、Migration 059 存量回填、R2 owner 已裁；SVC-AN-G3 维持 ⛔）；R1 偏差①收口（2026-11-10：core K4 按裁决 ⑲ 落地 404 `run_not_found` / 409 `run_result_incomplete` / 409 `run_result_failed` 三态码，本仓 `ResultReader` 按契约 code 映射、未知 409 fail-closed；3 条新用例 + 一条破坏验证真做真还原）；`SVC-AN-G3` ⛔ 前置复核（2026-11-10：core 非测试 Go 对 analytics 零命中，且 `SVC-CORE-AN-RETIRE` 结论为「保留并冻结」+ K7 生产写者为 0 ⇒ 无消费者，维持 ⛔）；QT-43 真 core 进程 + 真 PG invalid 行端到端实跑（2026-11-10：core 持久读面 200 `status=invalid` → 本仓 409 `run_result_invalid` + reasons 原样透传，反向对照 404 / 503 各一条，库与进程已清）；QT-43 复核（未落项与 2026-10-26 一字不差）；SVC-ORCH-G1 调用方腿（`SensitivityQueue` 携带 service token、`ANALYTICS_ORCHESTRATION_TOKEN` 接线，2026-11-09）；SVC-AN-G1/G2/G4 真库腿补齐（便携 PostgreSQL 16.2 @ 55432：/readyz 200→503→200、迁移重放、全套 -count=1 绿）；**2026-11-10 主任裁决 A（ADR-0005）**：本仓定位独立只读分析服务/参考实现，core `metrics`/`reporting` 不迁移（保留冻结），`SVC-AN-G3` 关闭、K7 挂起
+last-verified: 2026-12-01
+verified-by: 2026-12-01 v2.0 W4 analytics 侧收口（`I-V14.P1/P3/P4/P5` `072de0f`、`I-V14.P6` `4606b35`、`I-V08.P5`+`I-V38.P3` `1c03105`；新证据 `E-V14-1/2/3`、`E-V08-3`、`E-V38-1`，收口跑全量 `go test ./...` 全绿；`I-V14.P2` 与 `E-V06-2` 挂起待 kit `I-V06.P1`）；此前：2026-11-30 K7 重开条件复核（不成立：RegisterBenchmark 生产调用方仍为 0，只有定义/测试/core 冻结守卫注释）+ 「动态选包 ADR」引用口径订正（目标 §9 已为「未起草·判定不起草」，不再写「待裁决」）；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION ✅（commit `4e4eaee`：扩既有 `POST /api/analysis/correlation` 加滚动判定，响应 `rolling[]`/`max_corr`/`pass`/`method_version`=rolling-pearson.v1，样本不足新增 `409 insufficient_sample`；api-schema / ARCHITECTURE / dataflow 三件同步；analysis 包 81.1%、新增语句 100%，破坏验证真做真还原）；此前：2026-11-30 ODR-075 D3 落账（P1c 滚动相关性判定归本仓：`ANALYTICS-V2-P1C-ROLLING-CORRELATION` ⛔→⬜，扩既有 `POST /api/analysis/correlation` 加滚动窗口/阈值/`pass`/`method_version`，`pass` 仅作机器证据、决定权归门禁记录；Block Bootstrap 不立项——仅启动动态路由时触发，ADR 未立）；此前：2026-11-13 档 4/档 5 两单收口 ✅——`ANALYTICS-CI-GATES`：CI 起 `postgres:16` service + `pg_isready`，注入 `ANALYTICS_TEST_DSN`（临时库 `tellurion_analytics_test`，非部署库），库侧 **9 条**用例由 SKIP 转 PASS（带 DSN 112 PASS/1 SKIP，无 DSN 103 PASS/10 SKIP；余 1 条需 `ORCHESTRATION_TEST_DSN` 按设计 skip），迁移走内嵌 `Migrate`（CI 不另设迁移步），`-p 1` 避免 `Migrate` DDL 与并发事务真 deadlock（40P01 实测）；覆盖率门 **72%** = 隔离 PG 实测 **77.1%** 取整 77 - 5，如实边界：单文件最大影响 4.6 点（`sensitivity_test.go` ⇒ 72.5%），5 点余量防累计漂移、删到破坏编译的测试文件则 CI 步 EXIT=1 红；`AN-SERVICE-PROBE-NAME`：`SERVICE.md:80/:100` 与 `docs/runbook.md:236` 现状陈述改 `/healthz`，活跃文档 0 处把现状探针写成 `/health`。此前：2026-11-13 五角审查档 4 立单（只立单不施工）——新立 `ANALYTICS-CI-GATES`；档 5 新立 `AN-SERVICE-PROBE-NAME`；此前：2026-11-12 挂起任务处置批次（主任指令）——K7 维持 ⏸（零写者未变）；§一 补归档挂起腿指针（ANALYTICS-METRIC-DRIFT 真实 run artifact 腿，ADR-039 T2 前置）。此前： 2026-11-12 `X-DEP-BUMP-CONSUMERS` 回补 `govulncheck` 门（首轮 `19a2246` 只升 pin 未加门，本次补 CI 步并真做降版破坏验证）；W7 两单收口：`AN-GRACEFUL-SHUTDOWN` ✅（`signal.NotifyContext` + 10s 有界 drain + 两条真 listener 用例与真破坏验证）、`AN-REPORT-CONFLICT-409` ✅（`classify` 增 `409 report_conflict` + api-schema §2/§3 词表与幂等语义 + 用例与真破坏验证），原文与施工记录均移入归档；2026-11-11 全面审查 W7 台账立单（A5 授权）——新立 2 条六字段单，证据坐标引 ODR-072 / ODR-069（`tellurion-docs:docs/archive/odr/`）；W5-F6 原派的 `AN-READYZ-PROBE` 经实测证伪撤销（analytics compose 已是 HTTP `/healthz`，弱探针实属 strategy，见 ODR-072 订正注记）。此前 2026-11-11 `ANALYTICS-METRIC-DRIFT` ✅（跨仓 ADR-039 §3 D4-T2 量测前置：`testdata/core-run-metrics.golden.json`（`kind=synthetic_nav`，core 权威实现产出）+ `TestComputedMetrics_NoDriftAgainstCoreGolden` 三指标对拍 + 阈值边界用例；破坏验证真做真还原；真实 run artifact 腿 ⏸ 见归档重开条件）；QT-43 收口 ✅（2026-11-10：⑤ 三条判据逐条点名用例 + 真库/真 core 腿均已成立；剩余项逐条定性为 ⑥ 边界外或不可逆历史数据——token 跨仓分发、Migration 059 存量回填、R2 owner 已裁；SVC-AN-G3 维持 ⛔）；R1 偏差①收口（2026-11-10：core K4 按裁决 ⑲ 落地 404 `run_not_found` / 409 `run_result_incomplete` / 409 `run_result_failed` 三态码，本仓 `ResultReader` 按契约 code 映射、未知 409 fail-closed；3 条新用例 + 一条破坏验证真做真还原）；`SVC-AN-G3` ⛔ 前置复核（2026-11-10：core 非测试 Go 对 analytics 零命中，且 `SVC-CORE-AN-RETIRE` 结论为「保留并冻结」+ K7 生产写者为 0 ⇒ 无消费者，维持 ⛔）；QT-43 真 core 进程 + 真 PG invalid 行端到端实跑（2026-11-10：core 持久读面 200 `status=invalid` → 本仓 409 `run_result_invalid` + reasons 原样透传，反向对照 404 / 503 各一条，库与进程已清）；QT-43 复核（未落项与 2026-10-26 一字不差）；SVC-ORCH-G1 调用方腿（`SensitivityQueue` 携带 service token、`ANALYTICS_ORCHESTRATION_TOKEN` 接线，2026-11-09）；SVC-AN-G1/G2/G4 真库腿补齐（便携 PostgreSQL 16.2 @ 55432：/readyz 200→503→200、迁移重放、全套 -count=1 绿）；**2026-11-10 主任裁决 A（ADR-0005）**：本仓定位独立只读分析服务/参考实现，core `metrics`/`reporting` 不迁移（保留冻结），`SVC-AN-G3` 关闭、K7 挂起
 ---
 
 # TASKS — tellurion-analytics 未完成项
@@ -101,7 +101,78 @@ verified-by: 2026-11-30 K7 重开条件复核（不成立：RegisterBenchmark �
 - **⑤ 验收**：`go test ./internal/analysis -run TestContribution -v`；产物 `reports/v2/E-V05-2/contribution.md` + metrics.json。
 - **⑥ 边界**：本仓只做评估；数据接入与目录归 data。
 >
-> **不立项**：Block Bootstrap / 其他带 `seed` 的压力检验 —— 仅在**启动动态路由时**增加（目标 §6 P2a），且需「动态选包、隐私、校准与回退」ADR Accepted（目标 §9，**2026-11-30 口径：未起草——该 ADR 已被判定「不起草」并入触发式登记，立项条件 = `CORE-V2-P2A-MONITOR-WIRING` ✅ 且有可复核校准证据**）。今天立单会变成无消费者的实现。
+> **口径变更（2026-12-01，覆盖 2026-11-30 的「不立项」结论）**：2026-11-30 曾按「动态选包 ADR 未立」把 Block Bootstrap 判为不立项（仅在启动动态路由时增加）。`tellurion-docs:docs/design/v2-0-implementation-design.md`（2026-12-01）把 `I-V14.*` 整体列入 **W4** 并落到本仓，且 `E-V14-1/E-V14-2` 写在 §3 验收矩阵里 ⇒ 本轮按 W4 施工单立项并交付，原「不立项」结论作废（不是被绕过）。消费者是 §3 的两个验收项与 `E-V14-3` 的复现性验收，不是「给未来留个接口」。
+
+#### 2026-12-01 v2.0 W4 · analytics 侧施工单
+
+> 来源：`tellurion-docs:docs/design/v2-0-implementation-design.md` §2.2 W4 与 §3 验收矩阵；本仓只做落在 analytics 的 I 点。
+>
+> 跨仓腿（本轮不在本仓做，报告与 `COVERAGE.d/w4-analytics-stress-study.md` 逐条标归属）：`I-V14.P2` → `tellurion-kit:statistics/process`（`I-V06.P1`）；`I-V08.P1/P2/P3/P4/P6` → `tellurion:pkg/risk` / `tellurion-kit:statistics/process`；`I-V38.P1/P4/P5` → `tellurion:pkg/risk`，`I-V38.P2` → `tellurion-risk:internal/rule`，`I-V38.P6` → `tellurion-risk:internal/event`。`V-07` / `V-15` 整体仍挂起，未触碰。
+
+##### ANALYTICS-V2-W4-STRESS · 压力与合成数据 [P1] ✅ 2026-12-01
+
+> 施工记录：`072de0f`（`stress/{bootstrap,regime,scenarios,facts}.go` 四条 P 腿同一提交）；产物 `reports/v2/E-V14-{1,2}/`。外仓腿：`I-V14.P2` 挂起（见下条）。
+
+- **① 目标**：给合成数据与压力检验一条可信的生成+检验链：块重抽样、regime 条件生成、版本化场景库、风格化事实检验，并能出「数千路径生存率」与「事实通过/不采用」的实测报告。
+- **② 上下文**：本仓此前无 `internal/analysis/stress`；`montecarlo.go` 只有混洗/自助抽样摘要；设计 §1 V-14 要求 `stress/{bootstrap,regime,scenarios,facts}.go`，失败语义为「块长无效拒绝」「regime 缺失回退全样本并标记」「场景版本缺失拒绝」「事实未通过不采用」。
+- **③ 要求**：`Bootstrap`（moving_block / stationary）块长、路径数、方法全部校验；`GenerateRegimeConditional` 按源 regime 时间轴抽取、标签不可用则回退并标 `Fallback` + 点名原因；`ScenarioLibrary` 四类场景 + 参数闭集；`EvaluateFacts` 五条事实逐条判、任一不过即 `adopted=false`；`EvaluateSurvival` 判「回撤 ≤ 20% 且期末 ≥ -30%」。
+- **④ 约束与非目标**：不读上游、不写表、不进 HTTP；不实现 GARCH（`I-V14.P2` 依赖 kit 估计器，另行挂起）；不把夹具数据说成真实市场数据。
+- **⑤ 验收**：`go test ./internal/analysis/stress -run 'TestBootstrap|TestScenarios|TestRegimeConditional|TestStylizedFacts|TestSurvival' -v`；产物 `reports/v2/E-V14-1/stylized-facts.md`、`reports/v2/E-V14-2/survival.md` + `metrics.json` + `mutation.log`（改坏/逐字节还原/复绿）。
+- **⑥ 边界**：本仓只生成与检验；regime 标签归 core、估计器归 kit。
+
+##### ANALYTICS-V2-W4-USAGE · 合成数据使用纪律 [P1] ✅ 2026-12-01
+
+> 施工记录：`4606b35`（`montecarlo.go` + `report.go` + `service.go` 用途闸）；产物 `reports/v2/E-V14-3/`。
+
+- **① 目标**：合成数据不得进参数选择 / 调优 / 晋级；报告体必须自证用途，且同一 `(run_id, n, seed)` 逐字节可复现。
+- **② 上下文**：`montecarlo.go` 原无用途约束；报告体只有分布摘要，读报告的人无法判断这份数能不能拿去调参。
+- **③ 要求**：请求加可选 `purpose`（缺省 `stress_only`）；`ValidateSyntheticUsage` 只放行 `stress_only`，其他用途 400 且不落报告；载荷加 `usage` / `usage_note` / `caliber`；`purpose` 不进 `params` 指纹。
+- **④ 约束与非目标**：不新增错误码（复用 `invalid_params`，错误里点名传入值）；不改既有报告身份。
+- **⑤ 验收**：`go test ./internal/analysis -run 'TestSyntheticUsage|TestSyntheticReproducibility' -v`；产物 `reports/v2/E-V14-3/{reproducibility.md,metrics.json,mutation.log}`（设计标 `[T]`，本仓按 `[R]` 登记）。
+- **⑥ 边界**：用途纪律在本仓入口；参数选择链在 strategy / orchestration。
+
+##### ANALYTICS-V2-W4-REGIME-STUDY · regime 研究增强 [P1] ✅ 2026-12-01
+
+> 施工记录：`1c03105`（`regime_study.go`，与 `failure_regime_study.go` 同一提交）；产物 `reports/v2/E-V08-3/`。外仓腿：`I-V08.P1/P3/P4`（core）与 `I-V08.P2/P6`（kit）未覆盖，报告内标明。
+
+- **① 目标**：给出 regime 的稳定性诊断与 OOS 增量记录，无增益时明确保留规则基线而不是「IS 好看就上」。
+- **② 上下文**：core 的 `pkg/risk/regime_filter.go`、`TestRegimeRouting` 均未交付；本仓只能做消费侧研究，标签由调用方注入。
+- **③ 要求**：逐 regime 出样本量与 IS/OOS Sharpe、超阈值标不稳定；**只用 IS 选包**，OOS 段按 regime 路由，与基线包比 ΔSharpe 并给 bootstrap 区间；OOS 不足 / 区间下界未过 0 ⇒ `keep_rules` 并记录增量。
+- **④ 约束与非目标**：不 import core；不实现滤波与路由；不改 core 的准入。
+- **⑤ 验收**：`go test ./internal/analysis -run 'TestRegimeStudy' -v`（含 adopted 与 keep_rules 两份夹具）；产物 `reports/v2/E-V08-3/{regime-study.md,metrics.json,mutation.log}`。
+- **⑥ 边界**：本仓出研究结论；决策与路由归 core。
+
+##### ANALYTICS-V2-W4-FAILURE-STUDY · 必亏环境 OOS 研究 [P1] ✅ 2026-12-01
+
+> 施工记录：`1c03105`（`failure_regime_study.go`）；产物 `reports/v2/E-V38-1/`。外仓腿：`I-V38.P1/P4/P5`（core）、`I-V38.P2/P6`（risk）未覆盖，报告内标明。
+
+- **① 目标**：在 OOS 段给必亏识别的误报 / 漏报数字，无 OOS 或零触发一律不采用。
+- **② 上下文**：core 的 `TestFailureFeatures`、risk 的 `internal/rule/failure_regime.go` 均未建；本仓拿到的是「版本化规则 + 逐期特征 + 实现收益」。
+- **③ 要求**：规则集必须带版本（阈值未登记不允许参与研究）；OOS 段出 TP/FP/FN/TN、误报率、漏报率；特征缺失计 `undetermined` 而非塞进 FP/FN；无 OOS / 零触发 / 误报漏报超 25% ⇒ `refused` 并点名原因。
+- **④ 约束与非目标**：不 import 其他仓；不实现特征、滞后确认与审计。
+- **⑤ 验收**：`go test ./internal/analysis -run 'TestFailureRegimeStudy' -v`（精准 / 阈值过低 / 无 OOS 三种夹具）；产物 `reports/v2/E-V38-1/{failure-regime.md,metrics.json,mutation.log}`。
+- **⑥ 边界**：本仓出识别质量证据；规则登记与审计归 risk，特征与影子记录归 core。
+
+##### ANALYTICS-V2-W4-GARCH · GARCH/GJR 条件生成 [P1] ⏸
+
+- **① 目标**：`stress/garch.go` 提供 GARCH(1,1)/GJR 拟合与条件波动路径生成，参与风格化事实检验。
+- **② 上下文**：设计 §2.1 的 DAG 显式写 `I-V06.P1 → I-V14.P2`（估计器库先于 GARCH 消费）；`tellurion-kit` 连 `statistics/process` 目录都不存在（`git ls-files statistics` 无 `process/`）。本仓若自写一份 MLE 拟合，就是替 kit 造第二份估计器，口径必然分叉。
+- **③ 要求**：重开后在 `internal/analysis/stress/garch.go` 消费 kit 估计器输出（或 kit 明确授权的镜像口径），并接入 `EvaluateFacts`。
+- **④ 约束与非目标**：**不得**在本仓另写估计器替代（AGENTS.md §3 依赖方向 + 「不替别的仓造实现」）。
+- **⑤ 验收**：重开后 `-run 'TestGARCH'` + 事实检验里出现 GARCH 行。
+- **⑥ 边界**：估计器归 `tellurion-kit:statistics/process`；本仓只做生成与检验。
+- **重开条件**：`tellurion-kit` 交付 `statistics/process`（`I-V06.P1`）并给出 GARCH 估计器口径。
+
+##### ANALYTICS-V2-W4-CALIBRATION · 真实数据校准报告 [P1] ⏸
+
+- **① 目标**：`internal/analysis/process_calibration.go` + `reports/v2/E-V06-2/calibration.md`，在真实数据上校准 GBM / OU / Hawkes / HMM。
+- **② 上下文**：设计 §1 V-06 要求这份报告落本仓，但它校准的对象是 `I-V06.P1/P2` 的估计器与诊断输出，kit 未交付；真实数据还需 data 服务供数（本仓不抓数）。
+- **③ 要求**：重开后按 kit 口径校准并出报告，报告头带 caliber 与数据来源。
+- **④ 约束与非目标**：不伪造校准数字、不自建估计器、不抓数。
+- **⑤ 验收**：重开后 `-run 'TestProcessCalibration'` + `reports/v2/E-V06-2/calibration.md`。
+- **⑥ 边界**：估计器归 kit，数据归 data；本仓只做校准报告。
+- **重开条件**：`tellurion-kit` 的 `I-V06.P1/P2` 交付，且有可用的真实数据供给（data 服务或脱敏导出）。
+
 
 #### 2026-11-13 五角审查 · 档 4 / 档 5（已收口）
 
