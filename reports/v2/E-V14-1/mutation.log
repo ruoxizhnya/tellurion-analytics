@@ -3,6 +3,62 @@
 依据：设计 §3 E-V14-1 行（`[R]`：`reports/v2/E-V14-1/stylized-facts.md` + 门禁；失败条件「事实未通过」）。
 纪律：改坏 → 跑 → 逐字节还原 → 复绿。全程在独立临时副本（`%TEMP%\an-w4-mut`）执行，不动共享工作树。
 
+---
+
+## 2026-12-01 追加：I-V14.P2（GARCH/GJR）
+
+依据：设计 §1 V-14 行 I-V14.P2（失败语义「不收敛返回错误」）+ TASKS `ANALYTICS-V2-W4-GARCH` ④。
+副本：`%TEMP%\an-mutation`（`Copy-Item` 全仓副本，不含 `.git`）。
+基线文件 `internal/analysis/stress/garch.go` SHA256：`A1E3353DFED0205329C2E3CC343169C1B0F9A0C7F4EA6705EAAA64CD9B8B6482`
+
+### 破坏 1：关掉「不收敛即返回错误」
+
+改坏点：`if !converged {` → `if false && !converged {`
+
+```
+$ go test ./internal/analysis/stress -run 'TestGARCHNotConverged' -count=1
+--- FAIL: TestGARCHNotConverged (0.00s)
+    garch_test.go:138: 迭代上限内没收敛却返回了参数（不许给「看着合理」的数）
+FAIL
+exit 1
+```
+
+### 破坏 2：关掉平稳性闸门
+
+改坏点：`if persistence >= cfg.MaxPersistence {` → `if false && persistence >= cfg.MaxPersistence {`
+
+```
+$ go test ./internal/analysis/stress -run 'TestGARCHStationarityGate' -count=1
+--- FAIL: TestGARCHStationarityGate (0.01s)
+    garch_test.go:153: 持续性越过闸门时必须拒绝
+FAIL
+exit 1
+```
+
+### 破坏 3：基线不再取自 kit（改成自算的口径）
+
+改坏点：`Volatility: fit.Volatility,` → `Volatility: fit.Volatility * 1.5,`
+
+```
+$ go test ./internal/analysis/stress -run 'TestGARCHRecovery' -count=1
+--- FAIL: TestGARCHRecovery (0.01s)
+    garch_test.go:96: 基线未取自 kit：{Source:tellurion-kit:statistics/process.FitGBM ... Volatility:0.01758466444005013 ...}
+    vs kit drift=-1.2453150709958616e-05 vol=0.011723109626700088
+FAIL
+exit 1
+```
+
+还原：把仓内原文逐字节写回副本。
+还原后 SHA256：`A1E3353DFED0205329C2E3CC343169C1B0F9A0C7F4EA6705EAAA64CD9B8B6482`（与基线一致）
+
+```
+$ go test ./internal/analysis/stress -count=1
+ok  	tellurion-analytics/internal/analysis/stress	0.123s
+exit 0
+```
+
+---
+
 ## 基线（未改坏）
 
 ```

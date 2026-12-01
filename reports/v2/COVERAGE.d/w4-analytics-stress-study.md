@@ -7,7 +7,7 @@
 
 ## [R]/[Q] 登记项
 
-- `E-V14-1` — 风格化事实通过或明确记录降级（I-V14.P1/P3/P4/P5）：同目录 `stylized-facts.md`（五种事实逐条实测：源 vs moving_block vs stationary vs iid 正态）+ `metrics.json`（同一次计算的指标）+ `mutation.log`（改坏/还原证据）。外仓腿归属：`tellurion-kit:statistics/process`（`I-V06.P1` 估计器库 → `I-V14.P2` GARCH/GJR，未交付 ⇒ 挂起）、`tellurion:pkg/risk`（`I-V08.P3` 真实 regime 标签，未交付 ⇒ 条件生成走回退分支）。
+- `E-V14-1` — 风格化事实通过或明确记录降级（I-V14.P1/P3/P4/P5）：同目录 `stylized-facts.md`（五种事实逐条实测：源 vs moving_block vs stationary vs iid 正态）+ `metrics.json`（同一次计算的指标）+ `mutation.log`（改坏/还原证据）。外仓腿归属：`tellurion-kit:statistics/process`（`I-V06.P1` 估计器库 → `I-V14.P2` GARCH/GJR；kit `v0.6.0` 已交付，本仓 GARCH/GJR 两行已在报告中）、`tellurion:pkg/risk`（`I-V08.P3` 真实 regime 标签，未交付 ⇒ 条件生成走回退分支）。
 - `E-V14-2` — 数千路径生存率（I-V14.P1/P5）：同目录 `survival.md`（5000 条移动块路径的生存率与路径分布）+ `metrics.json` + `mutation.log`。外仓腿：无（本仓只做生成与判定；真实数据复验需 data 服务供数，本仓不抓数）。
 - `E-V14-3` — 复现性 + 合成数据用途纪律（I-V14.P6）：同目录 `reproducibility.md`（同参两次同一报告身份/同一字节、换 seed 必不同、非压力用途 400 拒绝）+ `metrics.json` + `mutation.log`。外仓腿：无。说明：设计 §3 标 `[T]`，本仓按 `[R]` 登记并补实测报告，强度不低于原验收。
 - `E-V08-3` — OOS 增益或回退记录（I-V08.P5）：同目录 `regime-study.md`（稳定性诊断 + IS 选包 + OOS ΔSharpe 与区间 + 两份夹具的 adopted/keep_rules 结论）+ `metrics.json` + `mutation.log`。外仓腿归属：`tellurion:pkg/risk`（`I-V08.P1/P3/P4`，`TestRegimeRouting` 未建）、`tellurion-kit:statistics/process`（`I-V08.P2/P6` HMM 与滚动重估，未交付）。
@@ -15,7 +15,7 @@
 
 ## 挂起与外仓腿（非登记，便于 cross-ref）
 
-- `I-V14.P2`（GARCH/GJR 估计）：**挂起**。设计 §2.1 DAG 上依赖 `tellurion-kit:statistics/process`（`I-V06.P1`），该包未交付；本仓不另写估计器替代。重开条件：`I-V06.P1` 交付且 kit 出估计器口径。
-- `E-V06-2`（真实数据校准报告，落本仓 `internal/analysis/process_calibration.go`）：**未登记、未开工**。它消费 `I-V06.P1/P2` 的估计器与诊断输出，kit 未交付 ⇒ 无口径可校准，不在本波次冒认。重开条件同上。
+- `I-V14.P2`（GARCH/GJR）：**2026-12-01 已收口**。kit `v0.6.0` 交付 `statistics/process`（GBM/OU 估计 + 诊断）后，本仓在 `internal/analysis/stress/garch.go` 落 GARCH(1,1)/GJR 的高斯 MLE（kit 明确不含 GARCH 与通用迭代优化器）+ 条件波动路径生成 + `EvaluateGARCHFacts` 接线；`E-V14-1` 报告新增 GARCH/GJR 两行（两者均因 `fat_tails` 未通过而不采用——高斯新息不复制跳空厚尾，如实记录）。
+- `E-V06-2`（真实数据校准报告，落本仓 `internal/analysis/process_calibration.go`）：挂起条件已收窄为**数据供给**——kit 估计器口径已就位（`v0.6.0`），本仓现有唯一市场数据读面是 `internal/upstream.BenchmarkReader`（benchmark 用途）；接真实数据做校准需单独立单（含快照口径与数据治理）。
 - `I-V08.P1/P2/P3/P4/P6`、`I-V38.P1/P2/P4/P5/P6`：归 `tellurion` / `tellurion-kit` / `tellurion-risk`，本会话不越界。
 - `V-07` / `V-15`：整体仍挂起，本会话未触碰。

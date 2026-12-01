@@ -68,6 +68,7 @@ func v2Metrics(t *testing.T, metrics map[string]any) string {
 }
 
 func v2Num(v float64) string { return fmt.Sprintf("%.4f", v) }
+func v2Sci(v float64) string { return fmt.Sprintf("%.4e", v) }
 func v2Int(v int) string     { return fmt.Sprintf("%d", v) }
 func v2Bool(v bool) string {
 	if v {
@@ -105,6 +106,21 @@ func calibrationSource(n int) []float64 {
 		out[i] -= offset
 	}
 	return out
+}
+
+// pricesFromReturns 把收益序列折成价格（首期 100），供 kit 的 GBM/GARCH 口径使用。
+//
+// GARCH 的输入是价格（与 `process.FitGBM` 同口径），事实检验的输入是收益；
+// 这一步只做两者的转换，不引入任何估计。
+func pricesFromReturns(returns []float64) []float64 {
+	prices := make([]float64, 0, len(returns)+1)
+	price := 100.0
+	prices = append(prices, price)
+	for _, r := range returns {
+		price *= 1 + r
+		prices = append(prices, price)
+	}
+	return prices
 }
 
 // iidNormalPaths 生成 iid 正态路径：负样例，用来证明事实检验真的会失败。

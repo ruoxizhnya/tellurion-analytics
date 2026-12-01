@@ -263,12 +263,13 @@ tellurion-analytics ──(只读)──► core / run（结果）
 | I-V14.P3 | `stress/regime.go`：按源序列 regime 时间轴做块内同 regime 抽取；标签缺版本 / 缺标签 / 期数不符 / 空标签 ⇒ **回退全样本并标 `Fallback` + 点名原因** | `stress.regime.v1` | `reports/v2/E-V14-1/` |
 | I-V14.P4 | `stress/scenarios.go`：四类版本化场景（流动性枯竭 / 跳空 / 相关性上升 / 波动突变），参数闭集、窗口越界与缺版本拒绝，入参面板深拷贝 | `stress.scenarios.v1` | `reports/v2/E-V14-1/` |
 | I-V14.P5 | `stress/facts.go`：五条风格化事实（均值 / 波动 / 超额峰度 / 左尾 q05 / 波动聚集）逐条判，任一不过即 `adopted=false` | `stress.facts.v1`；`MinFactSourceSamples=60` | `reports/v2/E-V14-1/` |
+| I-V14.P2（E-V14-1） | `stress/garch.go`：GARCH(1,1) 与 GJR 的高斯 MLE + 条件波动路径生成，`EvaluateGARCHFacts` 把路径直接交给 `EvaluateFacts`。收敛判据写死在 `GARCHSpec`（单纯形直径 ≤1e-6、目标值相对差 ≤1e-9、迭代上限 400）；不收敛 / 落到无效域 / 持续性 ≥0.9999 / 样本 <100 期 ⇒ `IncompleteError`（`garch_convergence` / `garch_stationarity` / `garch_source_returns`），**失败不返回参数**。估计器口径不重写：收益 `statistics.LogReturns`、均值 `statistics.Mean`、无条件基线 `process.FitGBM` + `Diagnose()` 全部取自 kit | `stress.garch.v1`；`MinGARCHSamples=100`、`defaultGARCHMaxPersistence=0.9999` | `reports/v2/E-V14-1/`（含 GARCH/GJR 两行） |
 | I-V14.P6（E-V14-3） | `montecarlo.go` + `report.go`：报告体自证用途（`usage` / `usage_note` / `caliber`）；`ValidateSyntheticUsage` 只放行 `stress_only`，调参 / 晋级用途入口 400 且不落报告；同参复现同一报告身份与字节 | `montecarlo.stress.v1` | `reports/v2/E-V14-3/` |
 | I-V08.P5（E-V08-3） | `regime_study.go`：逐 regime 稳定性（样本量与 IS/OOS Sharpe），**只用 IS 选包**、OOS 段按 regime 路由并与规则基线比 ΔSharpe + bootstrap 区间；无增益 / OOS 不足 ⇒ `keep_rules` 并记录增量 | `regime.study.v1`；`MinRegimeSamples=20`、`RegimeStabilityTolerance=0.5` | `reports/v2/E-V08-3/` |
 | I-V38.P3（E-V38-1） | `failure_regime_study.go`：版本化识别规则在 OOS 段的 TP/FP/FN/TN、误报率 / 漏报率；特征缺失计入 `undetermined`；无 OOS 或零触发 ⇒ `refused` | `failure_regime.study.v1`；`MinFailureSamples=20`、误报 / 漏报上限各 25% | `reports/v2/E-V38-1/` |
 
 **边界（合成数据）**：`internal/analysis/stress` 只生成与检验——不读上游、不写任何表、不进 HTTP 路由；合成数据**只许压力与风险边界**，不得进参数选择 / 调优 / 晋级（I-V14.P6 的拒绝点落在请求的用途字段上，不是文档里的一句劝告）。
 
-**挂起（有明确重开条件，`COVERAGE.d/w4-analytics-stress-study.md` 逐条标注）**：`I-V14.P2`（GARCH/GJR 估计）依赖 kit `statistics/process`（`I-V06.P1` 估计器库），未交付 ⇒ 本仓不另写估计器替代；`E-V06-2`（真实数据校准报告，落本仓 `process_calibration.go`）消费 `I-V06.P1/P2` 的估计器与诊断输出，同样未开工。
+**挂起（有明确重开条件，`COVERAGE.d/w4-analytics-stress-study.md` 逐条标注）**：`E-V06-2`（真实数据校准报告，落本仓 `process_calibration.go`）消费 kit `I-V06.P1/P2` 的估计器与诊断输出，kit 侧已于 v0.6.0 交付；真实数据供给需另行接线（本仓现有唯一市场数据读面是 `internal/upstream.BenchmarkReader`，面向 benchmark 用途），故仍挂起。
 
-**外仓腿（本仓未覆盖）**：`I-V08.P1/P3/P4`（core `pkg/risk` 特征、滤波、路由）、`I-V38.P1/P4/P5`（core 特征与滞后确认 / 影子记录）、`I-V38.P2/P6`（risk 规则阈值登记与审计）、`I-V08.P2/P6` 与 `I-V14.P2`（kit `statistics/process`）。
+**外仓腿（本仓未覆盖）**：`I-V08.P1/P3/P4`（core `pkg/risk` 特征、滤波、路由）、`I-V38.P1/P4/P5`（core 特征与滞后确认 / 影子记录）、`I-V38.P2/P6`（risk 规则阈值登记与审计）、`I-V08.P2/P6`（kit `statistics/process` 的 Hawkes/HMM 腿）。
