@@ -1,0 +1,16 @@
+{
+  "block_length": 20,
+  "bootstrap_caliber": "stress.bootstrap.v1",
+  "caliber": "stress.survival.v1",
+  "eid": "E-V14-2",
+  "max_drawdown_limit": 0.2,
+  "median_drawdown": 0.15454771638427173,
+  "median_terminal": 0.033177045169211716,
+  "method": "moving_block",
+  "p95_drawdown": 0.2864135967560922,
+  "paths": 5000,
+  "rate": 0.7368,
+  "ruin_return": -0.3,
+  "source_samples": 250,
+  "survived": 3684
+}

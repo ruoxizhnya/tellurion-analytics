@@ -1,0 +1,39 @@
+# E-V14-1 破坏验证日志（I-V14.P5 风格化事实检验）
+
+依据：设计 §3 E-V14-1 行（`[R]`：`reports/v2/E-V14-1/stylized-facts.md` + 门禁；失败条件「事实未通过」）。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿。全程在独立临时副本（`%TEMP%\an-w4-mut`）执行，不动共享工作树。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis/stress -run 'TestStylizedFacts$' -count=1
+ok  	tellurion-analytics/internal/analysis/stress	0.060s
+exit 0
+```
+
+## 破坏 1：把「采用」写死为恒真（未通过也采用）
+
+文件：`internal/analysis/stress/facts.go`
+原始 SHA256：`84994C8F8F91FAA4770FF6FB22EDC1B882AA4E6F783DE2C4CDF0D1977380D3B3`
+
+改坏点：`report.Adopted = report.Failed == 0` → `report.Adopted = true`
+
+```
+$ go test ./internal/analysis/stress -run 'TestStylizedFacts$' -count=1
+--- FAIL: TestStylizedFacts (0.00s)
+    facts_test.go:49: iid 正态合成不该通过：[{Name:mean_shift Source:3.469446951953614e-20 Synthetic:-0.00035425172716014295 Threshold:均值偏移绝对值 ≤ 0.0010 Pass:true} {Name:volatility_level Source:0.011478723121575612 Synthetic:0.010025206522787445 Threshold:sd 比值偏离 1 不超过 30% Pass:true} {Name:fat_tails Source:2.640809882833236 Synthetic:0.02495175144110536 Threshold:超额峰度 ≥ 50% × 源 Pass:false} {Name:tail_left_q05 Source:-0.021209570167880783 Synthetic:-0.016444869922448365 Threshold:q05 偏移 ≤ 50% × 源 sd Pass:true} {Name:volatility_clustering Source:0.2533659698598344 Synthetic:0.0024436566406727035 Threshold:绝对收益一阶自相关 ≥ 40% × 源 Pass:false}]
+FAIL
+FAIL	tellurion-analytics/internal/analysis/stress	0.056s
+FAIL
+exit 1
+```
+
+还原：把仓内原文逐字节写回副本
+还原后 SHA256：`84994C8F8F91FAA4770FF6FB22EDC1B882AA4E6F783DE2C4CDF0D1977380D3B3`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis/stress -run 'TestStylizedFacts$' -count=1
+ok  	tellurion-analytics/internal/analysis/stress	0.053s
+exit 0
+```

@@ -1,0 +1,39 @@
+# E-V14-2 破坏验证日志（I-V14.P1 Block Bootstrap / 数千路径生存率）
+
+依据：设计 §3 E-V14-2 行（`[R]`：`reports/v2/E-V14-2/survival.md` + 门禁；失败条件「路径数不足」）。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿。全程在独立临时副本（`%TEMP%\an-w4-mut`）执行，不动共享工作树。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis/stress -run 'TestSurvival$' -count=1
+ok  	tellurion-analytics/internal/analysis/stress	0.054s
+exit 0
+```
+
+## 破坏 1：把生存判定写死为恒真
+
+文件：`internal/analysis/stress/bootstrap.go`
+原始 SHA256：`931150F89AC3DA93BCE215354321D2F92B269F4930E485EC43DCE2B5BC883A92`
+
+改坏点：`if drawdown <= spec.MaxDrawdown && terminal >= spec.RuinReturn {` → `if true {`
+
+```
+$ go test ./internal/analysis/stress -run 'TestSurvival$' -count=1
+--- FAIL: TestSurvival (0.00s)
+    bootstrap_test.go:118: 深跌路径生存率 = 1, want 0
+FAIL
+FAIL	tellurion-analytics/internal/analysis/stress	0.059s
+FAIL
+exit 1
+```
+
+还原：把仓内原文逐字节写回副本
+还原后 SHA256：`931150F89AC3DA93BCE215354321D2F92B269F4930E485EC43DCE2B5BC883A92`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis/stress -run 'TestSurvival$' -count=1
+ok  	tellurion-analytics/internal/analysis/stress	0.094s
+exit 0
+```

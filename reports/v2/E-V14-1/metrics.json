@@ -1,0 +1,18 @@
+{
+  "block_length": 20,
+  "caliber": "stress.facts.v1",
+  "eid": "E-V14-1",
+  "iid_normal_adopted": false,
+  "iid_normal_passed": 3,
+  "min_source_samples": 60,
+  "moving_block_adopted": true,
+  "moving_block_passed": 5,
+  "moving_clustering": 0.19606429470783907,
+  "moving_kurtosis": 2.6356093977910846,
+  "paths": 12,
+  "source_clustering": 0.2533659698598344,
+  "source_kurtosis": 2.640809882833236,
+  "source_samples": 300,
+  "stationary_adopted": true,
+  "stationary_passed": 5
+}

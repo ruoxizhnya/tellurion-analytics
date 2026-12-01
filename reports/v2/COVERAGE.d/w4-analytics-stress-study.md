@@ -1,0 +1,18 @@
+# W4-analytics · v2.0 W4 压力/合成数据与研究增强登记
+
+- 会话/任务：analytics 侧 W4（`I-V14.P1/P3/P4/P5` 压力与合成数据 / `I-V08.P5` regime 研究 /
+  `I-V38.P3` 必亏环境 OOS 研究 / `I-V14.P6` 使用纪律）
+- 登记日：2026-12-01
+- 来源：`tellurion-docs:docs/design/v2-0-implementation-design.md` §2.2 W4 与 §3 验收矩阵
+
+## [R]/[Q] 登记项
+
+- `E-V14-1` — 风格化事实通过或明确记录降级（I-V14.P1/P3/P4/P5）：同目录 `stylized-facts.md`（五种事实逐条实测：源 vs moving_block vs stationary vs iid 正态）+ `metrics.json`（同一次计算的指标）+ `mutation.log`（改坏/还原证据）。外仓腿归属：`tellurion-kit:statistics/process`（`I-V06.P1` 估计器库 → `I-V14.P2` GARCH/GJR，未交付 ⇒ 挂起）、`tellurion:pkg/risk`（`I-V08.P3` 真实 regime 标签，未交付 ⇒ 条件生成走回退分支）。
+- `E-V14-2` — 数千路径生存率（I-V14.P1/P5）：同目录 `survival.md`（5000 条移动块路径的生存率与路径分布）+ `metrics.json` + `mutation.log`。外仓腿：无（本仓只做生成与判定；真实数据复验需 data 服务供数，本仓不抓数）。
+
+## 挂起与外仓腿（非登记，便于 cross-ref）
+
+- `I-V14.P2`（GARCH/GJR 估计）：**挂起**。设计 §2.1 DAG 上依赖 `tellurion-kit:statistics/process`（`I-V06.P1`），该包未交付；本仓不另写估计器替代。重开条件：`I-V06.P1` 交付且 kit 出估计器口径。
+- `E-V06-2`（真实数据校准报告，落本仓 `internal/analysis/process_calibration.go`）：**未登记、未开工**。它消费 `I-V06.P1/P2` 的估计器与诊断输出，kit 未交付 ⇒ 无口径可校准，不在本波次冒认。重开条件同上。
+- `I-V08.P1/P2/P3/P4/P6`、`I-V38.P1/P2/P4/P5/P6`：归 `tellurion` / `tellurion-kit` / `tellurion-risk`，本会话不越界。
+- `V-07` / `V-15`：整体仍挂起，本会话未触碰。

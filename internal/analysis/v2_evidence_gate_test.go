@@ -31,6 +31,9 @@ var analyticsEvidenceIDs = []string{
 	"E-V26-2",
 	"E-V26-3",
 	"E-V05-2",
+	// 2026-12-01 v2.0 W4：压力/合成数据与研究增强。
+	"E-V14-1",
+	"E-V14-2",
 }
 
 func TestV2Evidence(t *testing.T) {
