@@ -1,8 +1,11 @@
 package analysis
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"math"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -145,4 +148,125 @@ func covariance(x, y []float64) float64 {
 		sum += (x[i] - mx) * (y[i] - my)
 	}
 	return sum / float64(len(x)-1)
+}
+
+// I-V25.P3（E-V25-2 的注册腿）：影子对照的预注册指标表。
+//
+// ADR-048 D3：每套指标带 `metric_caliber_id`，封存后不许事后改公式；改公式 =
+// 新 caliber id + 新注册（而不是悄悄改同一个 id 的口径）。封存用指纹校验，
+// 对照时必须带出注册身份与指纹，避免「跑完再挑指标」。
+
+// 指标方向（只允许这两种，避免出现「方向不明」的第三态）。
+const (
+	DirectionHigherIsBetter = "higher_is_better"
+	DirectionLowerIsBetter  = "lower_is_better"
+)
+
+// MetricSpec 是一条指标：名字 + 口径 id + 方向。
+type MetricSpec struct {
+	Name      string `json:"name"`
+	CaliberID string `json:"metric_caliber_id"`
+	Direction string `json:"direction"`
+}
+
+// PreRegisteredMetrics 是影子对照前封存的指标表。
+type PreRegisteredMetrics struct {
+	RegistrationID string       `json:"registration_id"`
+	Primary        MetricSpec   `json:"primary"`
+	Constraints    []MetricSpec `json:"constraints,omitempty"`
+	sealed         bool
+	fingerprint    string
+}
+
+// NewPreRegisteredMetrics 校验指标表（尚未封存，可继续追加约束）。
+func NewPreRegisteredMetrics(registrationID string, primary MetricSpec, constraints []MetricSpec) (PreRegisteredMetrics, error) {
+	registrationID = strings.TrimSpace(registrationID)
+	if registrationID == "" {
+		return PreRegisteredMetrics{}, invalidf("registration_id is required")
+	}
+	if err := validateMetricSpec(primary); err != nil {
+		return PreRegisteredMetrics{}, err
+	}
+	seen := map[string]bool{primary.Name: true, primary.CaliberID: true}
+	out := PreRegisteredMetrics{RegistrationID: registrationID, Primary: primary}
+	for _, spec := range constraints {
+		if err := validateMetricSpec(spec); err != nil {
+			return PreRegisteredMetrics{}, err
+		}
+		if seen[spec.Name] || seen[spec.CaliberID] {
+			return PreRegisteredMetrics{}, invalidf("duplicate metric %q in registration %q", spec.Name, registrationID)
+		}
+		seen[spec.Name] = true
+		seen[spec.CaliberID] = true
+		out.Constraints = append(out.Constraints, spec)
+	}
+	return out, nil
+}
+
+// Seal 封存指标表并返回指纹（重复封存拒绝）。
+func (p *PreRegisteredMetrics) Seal() (string, error) {
+	if p.sealed {
+		return "", invalidf("registration %q is already sealed", p.RegistrationID)
+	}
+	p.sealed = true
+	p.fingerprint = p.canonicalFingerprint()
+	return p.fingerprint, nil
+}
+
+// Fingerprint 返回封存指纹（未封存为空）。
+func (p PreRegisteredMetrics) Fingerprint() string { return p.fingerprint }
+
+// Verify 校验对照时带出的指纹与注册一致（未封存视为契约违约）。
+func (p PreRegisteredMetrics) Verify(fingerprint string) error {
+	if !p.sealed {
+		return invalidf("registration %q is not sealed", p.RegistrationID)
+	}
+	if fingerprint != p.fingerprint {
+		return invalidf("metric registration fingerprint mismatch: registered %s, got %s", p.fingerprint, fingerprint)
+	}
+	return nil
+}
+
+// Amend 在封存后拒绝改指标；改公式只能新开注册（ADR-048 D3）。
+func (p *PreRegisteredMetrics) Amend(primary MetricSpec) error {
+	if p.sealed {
+		return invalidf("registration %q is sealed: 改公式必须新开 metric_caliber_id 与新注册（ADR-048 D3）", p.RegistrationID)
+	}
+	if err := validateMetricSpec(primary); err != nil {
+		return err
+	}
+	p.Primary = primary
+	return nil
+}
+
+// Specs 返回主指标与约束指标的合并视图（顺序：主指标在前，约束按注册序）。
+func (p PreRegisteredMetrics) Specs() []MetricSpec {
+	out := make([]MetricSpec, 0, len(p.Constraints)+1)
+	out = append(out, p.Primary)
+	return append(out, p.Constraints...)
+}
+
+func (p PreRegisteredMetrics) canonicalFingerprint() string {
+	parts := []string{p.RegistrationID, p.Primary.Name, p.Primary.CaliberID, p.Primary.Direction}
+	constraints := make([]string, 0, len(p.Constraints))
+	for _, spec := range p.Constraints {
+		constraints = append(constraints, spec.Name+"|"+spec.CaliberID+"|"+spec.Direction)
+	}
+	sort.Strings(constraints)
+	parts = append(parts, constraints...)
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+func validateMetricSpec(spec MetricSpec) error {
+	if strings.TrimSpace(spec.Name) == "" {
+		return invalidf("metric name is required")
+	}
+	if strings.TrimSpace(spec.CaliberID) == "" {
+		return invalidf("metric %q requires metric_caliber_id", spec.Name)
+	}
+	if spec.Direction != DirectionHigherIsBetter && spec.Direction != DirectionLowerIsBetter {
+		return invalidf("metric %q direction must be %q or %q", spec.Name, DirectionHigherIsBetter, DirectionLowerIsBetter)
+	}
+	return nil
 }
