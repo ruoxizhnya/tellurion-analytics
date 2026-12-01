@@ -1,7 +1,7 @@
 ---
 status: active
-last-verified: 2026-11-30
-verified-by: 2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§9.4 correlation 行补滚动判定入参 / 响应 / 错误码与口径，§9.6 增滚动口径版本策略；此前：2026-11-30 文档复核（新增 v2 目标指针 / 目标增量节与本次治理修复；仅文档复核，未重验代码现状）；此前：主任裁决 A（ADR-0005）：定位独立只读分析服务/参考实现，core 指标实现不迁移；此前 H6（R2 owner 落本仓（§9.7 R2 + §5 依赖方向）；`service` 服务间角色入策略表，ADR-0004）
+last-verified: 2026-12-01
+verified-by: 2026-12-01 ANALYTICS-V2-W3：§10.1 记录 W3 analytics 侧落地现状（TCA / 参数高原与 PBO / 影子增量 / 切片归因 / 边际贡献的内部能力、caliber id、`reports/v2/` 证据与两套 `TestV2Evidence` 门禁、外仓腿归属）；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§9.4 correlation 行补滚动判定入参 / 响应 / 错误码与口径，§9.6 增滚动口径版本策略；此前：2026-11-30 文档复核（新增 v2 目标指针 / 目标增量节与本次治理修复；仅文档复核，未重验代码现状）；此前：主任裁决 A（ADR-0005）：定位独立只读分析服务/参考实现，core 指标实现不迁移；此前 H6（R2 owner 落本仓（§9.7 R2 + §5 依赖方向）；`service` 服务间角色入策略表，ADR-0004）
 ---
 
 # 架构 — tellurion-analytics
@@ -234,3 +234,21 @@ tellurion-analytics ──(只读)──► core / run（结果）
 - **本仓增量**：提供只读对照；仅启动动态路由时增加显式 `seed` 的 Block Bootstrap 等压力检验。
 - **门禁关联**：P1c（策略间滚动相关性判定入口归本仓，ODR-075 D3；**已落 2026-11-30**，`POST /api/analysis/correlation` 增滚动判定）、P2a（规则 / HMM 确定性基线对照，仅启动动态路由时）、P2b。
 - **不变边界**：不接管 core 指标权威；纯只读、无 `seed` 的随机禁止；不改回测结果。
+
+### 10.1 2026-12-01 v2.0 W3 analytics 侧落地（现状）
+
+> 本节记 W3 已落的**内部能力**（纯函数 + 报告渲染）；W3 未新增对外 HTTP 路由，验收走 `go test` 与 `reports/v2/` 证据。
+
+| 工单 | 能力（`internal/analysis`） | 口径 id / 常量 | 证据 |
+|---|---|---|---|
+| I-V37.P1/P2/P3/P5/P6（E-V37-1/2/3） | `tca.go` / `tca_report.go`：消费 core 账本 `SlippageDecomposition` 镜像（wire 无成交价），逐笔透传**不重算**；arrival 未覆盖 ⇒ 整笔不可判定（ADR-048 D5）；分项不平 ⇒ 残差点名到笔；按标的 / 时段 / 算法 / 规模聚合、残差与行业归因、月度章节、改进前后对照 | `tca.notional-weighted.v1`；`MinTCASamples=5`；`TCABalanceToleranceBps=1e-6` | `reports/v2/E-V37-{1,2,3}/` |
+| I-V24.P1–P5（E-V24-1~4） | `plateau.go`：网格预注册（轴值严格递增）、邻域统计 / 热力图、拒绝孤立尖峰；`pbo.go`：CSCV PBO 与门禁；OOS 相关性联动 | `plateau.neighborhood.v1`、`pbo.cscv.sharpe.v1`；`MinPlateauSamples=5`、`DefaultPBOSplits=10` | `reports/v2/E-V24-{1,2,3,4}/` |
+| I-V25.P3/P5（E-V25-2） | `benchmark.go` 追加预注册指标表（封存指纹、封存后改口径拒绝）；`shadow.go`：ΔSharpe / ΔMaxDD / ΔTurnover / 容量 + bootstrap 区间与主指标 verdict | `shadow.delta.v1`；`MinShadowSamples=20` | `reports/v2/E-V25-2/` |
+| I-V26.P1–P6（E-V26-1~3） | `slices.go`：切片定义版本化、按切片指标与 CI、小样本纪律、行业 / 风格 / 成本分解含显式残差、标准报告切片章节与交易清单、切片证据导出 | `slices.regime.v1`；`MinSliceSamples=20`；`SliceAttributionTolerance=1e-9` | `reports/v2/E-V26-{1,2,3}/` |
+| I-V05.P3（E-V05-2） | `contribution.go`：数据源 / 因子的边际贡献（IC + CI、ΔSharpe / ΔMaxDD / ΔTurnover），样本不足标「不可判定」 | `contribution.marginal.v1`；`MinContributionSamples=20` | `reports/v2/E-V05-2/` |
+
+**门禁（两套 `TestV2Evidence`）**：`internal/repoguard` 的 R-A~R-G 与 core / data / risk 同源，登记面为 `reports/v2/COVERAGE.md` + `COVERAGE.d/`；`internal/analysis` 的一套管报告含 E-ID、「实测」与生成方式，`metrics.json` 与渲染数字一致，E-ID 目录与代码内清单一一对应。重录走 `ANALYTICS_UPDATE_V2_REPORTS=1 go test ./internal/analysis -run <TestName>`，入库版本逐字节比对（漂移即红）。
+
+**外仓腿（本仓未覆盖，`COVERAGE.d/w3-analytics-analysis.md` 逐条标注归属）**：`I-V37.P4`（core `pkg/marketimpact` + risk 回写审批）、`I-V24.P6`（orchestration 网格预算 / 缓存）、`I-V25.P1/P2/P6`（core `pkg/backtest` + strategy 的基线身份 / 口径锁定 / 晋级门）与 `I-V25.P4`（orchestration 影子任务）、`I-V26.P6` 的 core `pkg/risk` 消费腿。
+
+**边界（ADR-048）**：账本分解权威在 core `pkg/ledger`，本仓只聚合不重算；净值 / 回撤 / Sharpe 权威在 core `pkg/backtest/metrics`，本仓只做带 `metric_caliber_id` 的参考实现；改公式 = 新 caliber id。
