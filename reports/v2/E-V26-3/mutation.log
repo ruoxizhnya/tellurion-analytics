@@ -1,0 +1,40 @@
+# E-V26-3 破坏验证日志（I-V26.P5 标准报告 / P6 切片落证）
+
+依据：设计 §3 E-V26-3 行（`[R]`：`reports/v2/E-V26-3/reviewable.md` + 门禁；失败条件「不可复核」）。
+外仓腿：`I-V26.P6` 的消费腿（`tellurion:pkg/risk`）不在本仓，本日志只覆盖 analytics 证据腿。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿，全程在 `%TEMP%` 副本（`$env:TEMP\an-mut`）里做。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis -run "TestSliceReport" -count=1
+ok  	tellurion-analytics/internal/analysis	0.124s
+exit 0
+```
+
+## 破坏 1：去掉交易清单必填（报告无法复核到逐笔也能出）
+
+文件：`internal/analysis/slices.go`
+原始 SHA256：`6D30E5F614E9F02FCF2E038A9CFBCB5A0B8EDE14DD2E0A35AB8AEE85C41AFA1C`
+
+改坏点：`BuildSliceReportSection` 里 `if len(trades) == 0 {` 改成 `if false {`
+（= 没有交易清单也生成「标准报告」）。
+
+```
+$ go test ./internal/analysis -run "TestSliceReport" -count=1
+--- FAIL: TestSliceReport (0.00s)
+    slices_report_test.go:60: 缺交易清单必须拒绝（标准报告必须可复核到逐笔）
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.080s
+exit 1
+```
+
+还原：把仓内 `internal/analysis/slices.go` 原样拷回副本
+还原后 SHA256：`6D30E5F614E9F02FCF2E038A9CFBCB5A0B8EDE14DD2E0A35AB8AEE85C41AFA1C`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis -run "TestSliceReport" -count=1
+ok  	tellurion-analytics/internal/analysis	0.124s
+exit 0
+```

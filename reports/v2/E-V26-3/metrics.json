@@ -1,0 +1,12 @@
+{
+  "caliber": "slices.regime.v1",
+  "complete": false,
+  "definition_id": "regime.cn.v1",
+  "eid": "E-V26-3",
+  "evidence_known": 2,
+  "evidence_undetermined": 2,
+  "min_samples": 20,
+  "rows": 4,
+  "stress_sharpe": -0.9909257840946196,
+  "trades": 3
+}
