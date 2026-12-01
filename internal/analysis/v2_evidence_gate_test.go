@@ -37,6 +37,11 @@ var analyticsEvidenceIDs = []string{
 	"E-V14-3",
 	"E-V08-3",
 	"E-V38-1",
+	// 2026-12-01（W1-00 门禁维护者）：I-V23.P4 的前视静态守卫（`internal/repoguard`
+	// 的 `TestNoFutureAccess`）。它不是统计类验收，但目录一旦存在就必须在本表里 ——
+	// 度量仍按本门禁的口径给：metrics.json 记扫描面（文件/函数/命中/白名单），
+	// 数字取自 `-v` 实跑；破坏验证另见同目录 mutation.log。
+	"E-V23-2",
 }
 
 func TestV2Evidence(t *testing.T) {

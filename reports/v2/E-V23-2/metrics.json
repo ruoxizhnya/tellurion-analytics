@@ -1,0 +1,11 @@
+{
+  "caliber": "repoguard.future-access-static.v1",
+  "eid": "E-V23-2",
+  "findings": 1,
+  "measured_at": "2026-12-01",
+  "scan_scope_dirs": 1,
+  "scanned_files": 33,
+  "scanned_funcs": 238,
+  "whitelist_entries": 1,
+  "whitelist_stale": 0
+}
