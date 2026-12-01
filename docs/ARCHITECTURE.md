@@ -229,9 +229,13 @@ tellurion-analytics ──(只读)──► core / run（结果）
 
 ## 10. v2.0 目标增量（目标，非现状）
 
-> 本节只记**本仓在 v2.0 中会多做什么**，是目标而非现状；现行行为以上文与三份契约为准。v2.0 的唯一目标真相在 `tellurion-docs:docs/design/v2-0-target-architecture.md`，本仓不复制其正文；施工只认 `tellurion:docs/TASKS.md` 的工单，所需 ADR 未 `Accepted` 前不得当成已批准，未触发不建设。（2026-11-30 增补）
+> 本节只记**本仓在 v2.0 中会多做什么**，是目标而非现状；现行行为以上文与三份契约为准。v2.0 的唯一目标真相在 `tellurion-docs:docs/design/v2-0-target-architecture.md`，本仓不复制其正文；施工只认 `tellurion:docs/TASKS.md` 的工单，所需 ADR 未 `Accepted` 前不得当成已批准，未触发不建设。（2026-11-30 首增；2026-12-01 下推补齐「位置 / 契约边界 / 依赖方向 / 验收指向」四要素）
 
+- **位置（v2 目标）**：只读对照与参考实现——core 是运行时指标权威，本仓只做独立、可复核的参考与压力分析，不接管生产结果（ADR-039 / ADR-048）。v2.0 里本仓承担 16 组 `V-`、43 个 `I-` 点，是除 core 之外最多的一组：TCA、切片、压力与合成、WFA 记录核对、PBO/平台、影子对照都在本仓的**纯函数 + 报告**面。
 - **本仓增量**：提供只读对照；启动动态路由后增加显式 `seed` 的压力检验（**2026-12-01 W4 已落**：见 §10.2，`internal/analysis/stress` 的块重抽样 / 场景库 / 风格化事实；动态路由本身仍在 core）。
+- **对外契约边界**：DTO 冻结在本仓 `internal/analysis/model.go`（R1/R2 的 owner 已裁 = 本仓），**不依赖 `contracts`**；对外只有 `api-schema.md` 里那几条 HTTP，写入只限 `analysis.*`。v2 目标不新增跨仓形状，也不把 DTO 迁去 contracts——触发条件写死在 `api-schema.md` §6.4（core 或 orchestration 出现 import analytics DTO 的 Go 代码）。
+- **依赖方向**：上游 `pgx` + `kit`（鉴权机制）；只读 core / `run` 与 data，不反向调用。v2 不改变——`TestUpstreamContractOwnerStaysLocal` 钉住「本仓源码零 contracts import」。
+- **验收判据指向**：16 组 `V-` / 43 个 `I-` 点 / 28 条 `E-`，逐条见 §10.3。其中 V-15 的 6 个 `I-` 点全挂起（TSFM 未立 ADR），`E-V40-2` 的 `SkillReport` schema 腿本仓 ⏸；外仓腿（core 账本 / walkforward、risk、orch、kit）逐条登记在 `reports/v2/COVERAGE.d/`。
 - **门禁关联**：P1c（策略间滚动相关性判定入口归本仓，ODR-075 D3；**已落 2026-11-30**，`POST /api/analysis/correlation` 增滚动判定）、P2a（规则 / HMM 确定性基线对照，仅启动动态路由时）、P2b。
 - **不变边界**：不接管 core 指标权威；纯只读、无 `seed` 的随机禁止；不改回测结果。
 
@@ -275,3 +279,26 @@ tellurion-analytics ──(只读)──► core / run（结果）
 **已交付（2026-12-01，`475be84`）**：`E-V06-2`（真实数据校准报告）落本仓 `internal/analysis/process_calibration.go`，取数走 `internal/upstream` 的校准适配器（身份面 → 进程内快照 → 跨重启 export），估计器一律取 kit `statistics/process`（`v0.6.0`）；产物 `reports/v2/E-V06-2/calibration.md` 附 `dataset_snapshot_hash` / `data_version` / `as_of` / `resolved_at`，身份 404 或 `data_version_registered=false` 时不产校准数字。`BenchmarkReader` 仍是 benchmark 语义，不作校准输入。
 
 **外仓腿（本仓未覆盖）**：`I-V08.P1/P3/P4`（core `pkg/risk` 特征、滤波、路由）、`I-V38.P1/P4/P5`（core 特征与滞后确认 / 影子记录）、`I-V38.P2/P6`（risk 规则阈值登记与审计）、`I-V08.P2/P6`（kit `statistics/process` 的 Hawkes/HMM 腿）。
+
+### 10.3 本仓承担的 `V-` 与验收判据指向（指针，2026-12-01 下推）
+
+> 只列 **ID 与落点**，不复述判据正文：判据原文 / 失败条件 / 命令以 `tellurion-docs:docs/design/v2-0-implementation-design.md` §3 为准，落地状态以 `tellurion-docs:docs/design/v2-0-landing-rate.md` 为准。`E-` 取自该点 `验收` 列与 §3 矩阵 `绑定 I-` 列的并集。
+
+| V | 本仓 `I-` 点 | 验收 `E-` |
+|---|---|---|
+| V-01 | I-V01.P3 | E-V01-3 |
+| V-05 | I-V05.P3 | E-V05-2 |
+| V-07 | I-V07.P3、P4 | E-V07-2 |
+| V-08 | I-V08.P5 | E-V08-3 |
+| V-14 | I-V14.P1 ~ P6 | E-V14-1、E-V14-2、E-V14-3 |
+| V-15 | I-V15.P1 ~ P6 | E-V15-1、E-V15-2、E-V15-3 |
+| V-24 | I-V24.P1 ~ P5 | E-V24-1、E-V24-2、E-V24-3、E-V24-4 |
+| V-25 | I-V25.P3、P5 | E-V25-2 |
+| V-26 | I-V26.P1 ~ P6 | E-V26-1、E-V26-2、E-V26-3 |
+| V-27 | I-V27.P4、P5、P6 | E-V27-2、E-V27-3 |
+| V-34 | I-V34.P5 | E-V34-3 |
+| V-37 | I-V37.P1、P2、P3、P5、P6 | E-V37-1、E-V37-2、E-V37-3 |
+| V-38 | I-V38.P3 | E-V38-1 |
+| V-40 | I-V40.P4 | E-V40-2 |
+| V-42 | I-V42.P2 | E-V42-1 |
+| V-44 | I-V44.P5 | E-V44-2 |
