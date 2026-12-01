@@ -1,0 +1,61 @@
+# E-V27-2 破坏验证日志（逐折记录，analytics 腿）
+
+依据：设计 §1 V-27 `I-V27.P4`「逐折落参数/指标/交易/快照/hash」+ §3 `E-V27-2`「缺参数/快照」失败语义。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿。全程在独立临时副本（`%TEMP%\an-e-v27-2-mut`，`robocopy` 自工作树 /E /XD .git）执行，不动共享工作树。
+
+基线（仓内原文）：
+- `internal/analysis/wfa_record.go` SHA256：`2E342F3663273CAB6CE1E1B438148627F9F66FC7214CAE1A9663F8C242CAD4E4`
+
+## 破坏 1：去掉回执强校验（记录可以脱离执行器实际收到的请求）
+
+改坏点：`validateWFAReceipt` 函数首行加 `return nil`，回执校验永不执行。
+
+```
+$ go test ./internal/analysis -run TestWFARecordRunnerReceiptIsMandatory -count=1
+--- FAIL: TestWFARecordRunnerReceiptIsMandatory (0.00s)
+    --- FAIL: TestWFARecordRunnerReceiptIsMandatory/执行器不回执 (0.00s)
+        wfa_record_test.go:353: 没有回执依据仍产出了运行记录：6 折
+    --- FAIL: TestWFARecordRunnerReceiptIsMandatory/回执的测试窗与收到的请求不一致 (0.00s)
+        wfa_record_test.go:353: 没有回执依据仍产出了运行记录：6 折
+FAIL
+exit code 1
+```
+
+## 破坏 2：汇总不再由逐折记录重算（允许汇总与记录脱钩）
+
+改坏点：`VerifyWFARecords` 的 `if !reflect.DeepEqual(want, run.Summary)` → `if false && !reflect.DeepEqual(want, run.Summary)`。
+
+```
+$ go test ./internal/analysis -run TestWFARecordMismatchIsRed -count=1
+--- FAIL: TestWFARecordMismatchIsRed (0.00s)
+    --- FAIL: TestWFARecordMismatchIsRed/汇总交易数被改 (0.00s)
+        wfa_record_test.go:327: 篡改后的记录仍通过验证：记录与真实运行的绑定是假的
+    --- FAIL: TestWFARecordMismatchIsRed/汇总不可用折被删 (0.00s)
+        wfa_record_test.go:327: 篡改后的记录仍通过验证：记录与真实运行的绑定是假的
+FAIL
+exit code 1
+```
+
+## 破坏 3：未登记身份也能标 completed（身份闸门形同虚设）
+
+改坏点：`validateWFAFoldRecord` 的 `if !record.Request.Snapshot.DataVersionRegistered {` → `if false && !record.Request.Snapshot.DataVersionRegistered {`。
+
+```
+$ go test ./internal/analysis -run TestWFARecordIdentityRulesCannotBeBypassed -count=1
+--- FAIL: TestWFARecordIdentityRulesCannotBeBypassed (0.00s)
+    --- FAIL: TestWFARecordIdentityRulesCannotBeBypassed/未登记身份不得完成 (0.00s)
+        wfa_record_test.go:380: data_version_registered=false 的折被当成 completed 仍通过验证
+FAIL
+exit code 1
+```
+
+## 还原
+
+把仓内原文逐字节写回副本（`Copy-Item`，不经过编辑器的重新编码）。还原后 SHA256：
+- `internal/analysis/wfa_record.go`：`2E342F3663273CAB6CE1E1B438148627F9F66FC7214CAE1A9663F8C242CAD4E4` —— 与基线逐字节一致。
+
+```
+$ go test ./internal/analysis -run "TestWFARecord" -count=1
+ok  	tellurion-analytics/internal/analysis	0.076s
+exit code 0
+```

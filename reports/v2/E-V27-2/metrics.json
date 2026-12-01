@@ -1,0 +1,32 @@
+{
+  "caliber": "确定性合成收益序列（固定公式、无随机数）；训练 100 日 + 测试 40 日（末折 10 日）；逐折记录 = request + 执行器回执 + 指标/交易 + 折 hash；汇总由逐折重算",
+  "completed": 4,
+  "dataset_snapshot_hashes": {
+    "fold_0": "f23f43d79997e994685b11a60b4b8c204bc404cd351092278922ed557266120a",
+    "fold_1": "be6304eafd9c737cdf30c0fa2a17767de4e5d1278491f7e42fa55d37099f48bb",
+    "fold_2": "2c028ff7651d35b8b2c48811766275d0aa8491e7532bada5e187880f7c757337",
+    "fold_3": "493be6f5e7d8ce7de1b05f301ff809b2be5c45e8e8c6244788f6fc45c4a3fc91",
+    "fold_4": "25ca0e11d877d73bf290144edc1bbf4687ff8fd9f1ee50bd4e69e7e42f6b8707",
+    "fold_5": "e463bec6c228625a83b50125885a0b18b38f372324dcb2add722c9afcef85145"
+  },
+  "eid": "E-V27-2",
+  "fold_hash_mismatch": 0,
+  "fold_hashes": {
+    "fold_0": "85cd416c8aa4bb2dd297989a21c6873cc53cfd9a8851fa14b861da842b17eae9",
+    "fold_1": "f6f147937b2b62c6e99fff402508c6862f0f74838bcbcf47f1f93ca900193226",
+    "fold_2": "92a4eea55dd10d2c0385644274f10b4ed4ea7fe098ff87345072f34b8f8a4151",
+    "fold_3": "e25bcbe55fe19faf288b640e09e5901435b4465e088d1aabc8082cba46ee0671",
+    "fold_4": "838039cf67d63ddd15986e5e4fca3f8c51ea06d338a7c02bef916f29f8fcf9f3",
+    "fold_5": "06fecebd289c6887d4d76ca445eed6a9581dc0d4b038e4dcc7a92ab832aab892"
+  },
+  "folds": 6,
+  "max_completed_sharpe": 18.184812411442685,
+  "mean_completed_sharpe": 14.019256744016378,
+  "min_completed_sharpe": 9.566146469281218,
+  "replay_identical": true,
+  "replayed_folds": 6,
+  "run_id": "wfa-fixture-2026-12-01",
+  "trades": 4,
+  "unusable": 2,
+  "verified_folds": 6
+}
