@@ -14,7 +14,11 @@ package analysis
 // （I-V38.P2，`TestFailureRegimeRule`）、滞后确认与影子记录在 core（I-V38.P4/P5）、
 // 审计在 risk `internal/event`（I-V38.P6）。本文件只实现研究侧，不 import 其他仓。
 
-import "strconv"
+import (
+	"sort"
+	"strconv"
+	"strings"
+)
 
 const (
 	// FailureStudyCaliberID 是必亏环境研究的口径标识。
@@ -68,6 +72,33 @@ type FailureConfusion struct {
 	Undetermined int `json:"undetermined"`
 }
 
+// FailureEpisode 是 OOS 段里一段「实现收益跌破阈值」的连续期，以及它到底有没有被识别。
+//
+// 为什么逐期混淆矩阵不够：TP/FP/FN 回答的是「每期判对没有」，回答不了
+// 「这段亏损是被哪条特征、在第几期认出来的、没认出来卡在哪个特征」——
+// 而「特征 → 是否在 OOS 里被识别」正是 E-V38-1 要判的那一问。
+//
+// 口径（与逐期混淆矩阵互补，不重复计算）：
+//   - 候选窗 = [max(段起点, OOS 起点), 段终点]：样本内的期不算「在 OOS 里识别」；
+//   - 识别时点 = 候选窗内第一次「全部规则成立且特征全部可得」的期；
+//   - 特征不可得的期**不当作未识别**，而是把该段标成「无法判定」并点名缺哪个特征。
+type FailureEpisode struct {
+	// Start / End 是段在整条收益序列里的起止下标（含端点）。
+	Start int `json:"start"`
+	End   int `json:"end"`
+	// Periods 是候选窗内被评估的期数（段起点可能早于 OOS 起点）。
+	Periods int `json:"periods"`
+	// Identified 表示在 OOS 里认出来了。
+	Identified bool `json:"identified"`
+	// DetectedAt 是识别时点（-1 = 未识别）；DetectionLag 是相对候选窗起点的滞后期数（-1 = 未识别）。
+	DetectedAt   int `json:"detected_at"`
+	DetectionLag int `json:"detection_lag"`
+	// BlockedFeature 在该段因特征不可得而无法判定时点名（空 = 特征齐全）。
+	BlockedFeature string `json:"blocked_feature,omitempty"`
+	// Reason 是这次判定的可读原因（识别 / 规则不成立 / 特征不可得）。
+	Reason string `json:"reason"`
+}
+
 // FailureStudyReport 是必亏环境研究结论。
 type FailureStudyReport struct {
 	Caliber           string           `json:"caliber"`
@@ -79,9 +110,15 @@ type FailureStudyReport struct {
 	Confusion         FailureConfusion `json:"confusion"`
 	FalsePositiveRate float64          `json:"false_positive_rate"`
 	FalseNegativeRate float64          `json:"false_negative_rate"`
-	Adopted           bool             `json:"adopted"`
-	Verdict           string           `json:"verdict"`
-	Note              string           `json:"note,omitempty"`
+	// Episodes 是 OOS 段里的失败段逐段判定（「特征 → 是否识别」的答案在这里）。
+	Episodes []FailureEpisode `json:"episodes,omitempty"`
+	// EpisodesInOOS / EpisodesIdentified 是段级识别率；MedianDetectionLag 只在已识别段上取中位数。
+	EpisodesInOOS      int     `json:"episodes_in_oos"`
+	EpisodesIdentified int     `json:"episodes_identified"`
+	MedianDetectionLag float64 `json:"median_detection_lag"`
+	Adopted            bool    `json:"adopted"`
+	Verdict            string  `json:"verdict"`
+	Note               string  `json:"note,omitempty"`
 }
 
 // StudyFailureRegime 在 OOS 段评估必亏识别规则的误报/漏报。
@@ -169,6 +206,16 @@ func StudyFailureRegime(in FailureStudyInput) (FailureStudyReport, error) {
 		report.FalseNegativeRate = float64(confusion.FN) / float64(positives)
 	}
 
+	// 段级判定（「特征 → 是否在 OOS 里被识别」）：与逐期混淆矩阵互补，不重算 TP/FP/FN。
+	report.Episodes = detectFailureEpisodes(in, split)
+	report.EpisodesInOOS = len(report.Episodes)
+	for _, episode := range report.Episodes {
+		if episode.Identified {
+			report.EpisodesIdentified++
+		}
+	}
+	report.MedianDetectionLag = medianDetectionLag(report.Episodes)
+
 	switch {
 	case report.Identified == 0:
 		report.Verdict = FailureVerdictRefused
@@ -236,3 +283,137 @@ func ruleHolds(rule FailureRule, value float64) bool {
 func formatRate(v float64) string {
 	return strconv.FormatFloat(v*100, 'f', 2, 64) + "%"
 }
+
+// detectFailureEpisodes 把「实现收益跌破阈值」的连续期切成段，逐段判定 OOS 内是否被识别。
+//
+// 只返回与 OOS 有交集的段（段终点 >= OOS 起点）：整段落在样本内的亏损不属于
+// 「在 OOS 里被识别」的统计口径，混进来会把识别率算漂亮。
+func detectFailureEpisodes(in FailureStudyInput, split int) []FailureEpisode {
+	periods := len(in.Returns)
+	episodes := make([]FailureEpisode, 0, 4)
+	for t := 0; t < periods; {
+		if in.Returns[t] >= in.RuleSet.LossThreshold {
+			t++
+			continue
+		}
+		start := t
+		for t < periods && in.Returns[t] < in.RuleSet.LossThreshold {
+			t++
+		}
+		end := t - 1
+		if end < split {
+			continue
+		}
+		from := start
+		if from < split {
+			from = split
+		}
+		episode := FailureEpisode{
+			Start:        start,
+			End:          end,
+			Periods:      end - from + 1,
+			DetectedAt:   -1,
+			DetectionLag: -1,
+		}
+		blocked := ""
+		for i := from; i <= end; i++ {
+			identified, determined := identifyFailure(in, i)
+			if !determined {
+				if blocked == "" {
+					blocked = unavailableFeatureAt(in, i)
+				}
+				continue
+			}
+			if identified {
+				episode.Identified = true
+				episode.DetectedAt = i
+				episode.DetectionLag = i - from
+				break
+			}
+		}
+		switch {
+		case episode.Identified:
+			episode.Reason = "OOS 内第 " + strconv.Itoa(episode.DetectedAt) + " 期识别（滞后 " +
+				strconv.Itoa(episode.DetectionLag) + " 期）"
+		case blocked != "":
+			episode.BlockedFeature = blocked
+			episode.Reason = "特征 " + blocked + " 在该段不可得：无法判定（不当作未识别，也不当作识别）"
+		default:
+			episode.Reason = failureMissReason(in, from)
+		}
+		episodes = append(episodes, episode)
+	}
+	return episodes
+}
+
+// medianDetectionLag 取已识别段滞后的中位数；没有已识别段时返回 0。
+func medianDetectionLag(episodes []FailureEpisode) float64 {
+	lags := make([]float64, 0, len(episodes))
+	for _, episode := range episodes {
+		if episode.Identified {
+			lags = append(lags, float64(episode.DetectionLag))
+		}
+	}
+	if len(lags) == 0 {
+		return 0
+	}
+	sort.Float64s(lags)
+	mid := len(lags) / 2
+	if len(lags)%2 == 1 {
+		return lags[mid]
+	}
+	return (lags[mid-1] + lags[mid]) / 2
+}
+
+// unavailableFeatureAt 返回该期第一个不可得的特征名（空 = 特征齐全）。
+func unavailableFeatureAt(in FailureStudyInput, t int) string {
+	for _, rule := range in.RuleSet.Rules {
+		for _, feature := range in.Features {
+			if feature.Name != rule.Feature {
+				continue
+			}
+			if len(feature.Known) != 0 && !feature.Known[t] {
+				return feature.Name
+			}
+			break
+		}
+	}
+	return ""
+}
+
+// failureMissReason 说明某段为什么没被识别：点名首期不满足的规则项，而不是只说「未识别」。
+//
+// 只描述首期是有意的：规则是逐期判定、各期独立，首期不成立而后续成立的情形
+// 会在扫描里被记成「已识别」，走不到这里。
+func failureMissReason(in FailureStudyInput, from int) string {
+	if from >= len(in.Returns) {
+		return "该段为空"
+	}
+	parts := make([]string, 0, len(in.RuleSet.Rules))
+	for _, rule := range in.RuleSet.Rules {
+		value, known := 0.0, false
+		for _, feature := range in.Features {
+			if feature.Name != rule.Feature {
+				continue
+			}
+			value, known = feature.Values[from], true
+			break
+		}
+		if !known {
+			parts = append(parts, "特征 "+rule.Feature+" 不可得")
+			continue
+		}
+		if ruleHolds(rule, value) {
+			continue
+		}
+		parts = append(parts, rule.Feature+"="+formatFeatureValue(value)+" 不满足 "+
+			rule.Operator+" "+formatFeatureValue(rule.Threshold))
+	}
+	if len(parts) == 0 {
+		return "该段所有期规则均不成立"
+	}
+	return "该段首期（第 " + strconv.Itoa(from) + " 期）起规则不成立：" + strings.Join(parts, "；")
+}
+
+// formatFeatureValue 固定 4 位小数，保证报告文本可逐字节对拍。
+func formatFeatureValue(v float64) string { return strconv.FormatFloat(v, 'f', 4, 64) }

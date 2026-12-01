@@ -37,3 +37,24 @@ $ go test ./internal/analysis -run 'TestFailureRegimeStudy$' -count=1
 ok  	tellurion-analytics/internal/analysis	0.064s
 exit 0
 ```
+
+## 破坏 2（2026-12-01，段级判定）：特征不可得的段不再点名「无法判定」
+
+文件：`internal/analysis/failure_regime_study.go`
+原始 SHA256：`61A072FB6E1FCD05522D9877471CEC4466CB22DC1C334368148A6CF80679B643`
+
+改坏点：`blocked = unavailableFeatureAt(in, i)` → `blocked = "blocked"`（不再点名缺失特征，退化成一律"规则不成立"）
+
+```
+$ go test ./internal/analysis -run 'TestFailureRegimeStudyEpisodes' -count=1
+--- FAIL: TestFailureRegimeStudyEpisodes (0.00s)
+FAIL	tellurion-analytics/internal/analysis	0.068s
+exit 1
+```
+
+还原：从临时副本写回原文；还原后 SHA256 与上一致（逐字节相同），
+`go test ./internal/analysis -run 'TestFailureRegimeStudyEpisodes' -count=1` 复绿（exit 0）。
+
+> 同批另外四条腿的破坏验证在各自仓的临时副本执行（都复现红 → 还原 → SHA 一致）：
+> risk `failure_regime.go`（未登记回落默认值）→ `TestFailureRegimeRule` 红；risk `event/audit.go`（识别审计放过空 `features`）→ `TestRegimeAudit` 红；
+> core `pkg/risk/manager.go`（确认期改成单期即切）→ `TestRegimeConfirmation` 红；core `pkg/backtest/dormancy_shadow.go`（影子记录不落）→ `TestDormancyShadow` 红。

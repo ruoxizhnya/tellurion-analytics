@@ -177,13 +177,13 @@ verified-by: 2026-12-01 v2.0 W3 `ANALYTICS-V2-W3-WFA-SUMMARY`（`I-V27.P5/P6` / 
 
 ##### ANALYTICS-V2-W4-FAILURE-STUDY · 必亏环境 OOS 研究 [P1] ✅ 2026-12-01
 
-> 施工记录：`1c03105`（`failure_regime_study.go`）；产物 `reports/v2/E-V38-1/`。外仓腿：`I-V38.P1/P4/P5`（core）、`I-V38.P2/P6`（risk）未覆盖，报告内标明。
+> 施工记录：`1c03105`（`failure_regime_study.go` 逐期混淆矩阵）；本轮补**段级判定**（`FailureEpisode`：失败段在 OOS 内是否被识别 / 识别时点与滞后 / 特征不可得点名），产物 `reports/v2/E-V38-1/` 重录。外仓腿已交付：`I-V38.P1`（core `TestFailureFeatures`）、`I-V38.P2`（risk `failure_regime.go` + `TestFailureRegimeRule`）、`I-V38.P4/P5`（core `TestRegimeConfirmation` / `TestDormancyShadow`）、`I-V38.P6`（risk `TestRegimeAudit`）；本仓仍只用合成夹具，不声称真实行情。
 
-- **① 目标**：在 OOS 段给必亏识别的误报 / 漏报数字，无 OOS 或零触发一律不采用。
-- **② 上下文**：core 的 `TestFailureFeatures`、risk 的 `internal/rule/failure_regime.go` 均未建；本仓拿到的是「版本化规则 + 逐期特征 + 实现收益」。
-- **③ 要求**：规则集必须带版本（阈值未登记不允许参与研究）；OOS 段出 TP/FP/FN/TN、误报率、漏报率；特征缺失计 `undetermined` 而非塞进 FP/FN；无 OOS / 零触发 / 误报漏报超 25% ⇒ `refused` 并点名原因。
+- **① 目标**：在 OOS 段给必亏识别的误报 / 漏报数字，并回答「特征在 OOS 里有没有把每一段失败环境认出来」，无 OOS 或零触发一律不采用。
+- **② 上下文**：外仓腿已于 2026-12-01 交付（core 五种特征与滞后确认/影子记录、risk 阈值登记与审计）；本仓拿到的是「版本化规则 + 逐期特征 + 实现收益」。
+- **③ 要求**：规则集必须带版本（阈值未登记不允许参与研究）；OOS 段出 TP/FP/FN/TN、误报率、漏报率；特征缺失计 `undetermined` 而非塞进 FP/FN；**另出段级判定**：候选窗 = [max(段起点, OOS 起点), 段终点]，识别时点 = 首次「全部规则成立且特征齐全」，未识别要点名首期不满足的规则项，特征不可得的段标「无法判定」；无 OOS / 零触发 / 误报漏报超 25% ⇒ `refused` 并点名原因。
 - **④ 约束与非目标**：不 import 其他仓；不实现特征、滞后确认与审计。
-- **⑤ 验收**：`go test ./internal/analysis -run 'TestFailureRegimeStudy' -v`（精准 / 阈值过低 / 无 OOS 三种夹具）；产物 `reports/v2/E-V38-1/{failure-regime.md,metrics.json,mutation.log}`。
+- **⑤ 验收**：`go test ./internal/analysis -run 'TestFailureRegimeStudy|TestFailureRegimeStudyEpisodes' -v`（精准 / 阈值过低 / 无 OOS / 特征缺失四种夹具）；产物 `reports/v2/E-V38-1/{failure-regime.md,metrics.json,mutation.log}`。
 - **⑥ 边界**：本仓出识别质量证据；规则登记与审计归 risk，特征与影子记录归 core。
 
 ##### ANALYTICS-V2-W4-GARCH · GARCH/GJR 条件生成 [P1] ✅ 2026-12-01
