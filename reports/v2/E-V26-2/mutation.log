@@ -1,0 +1,39 @@
+# E-V26-2 破坏验证日志（I-V26.P3 小样本纪律）
+
+依据：设计 §3 E-V26-2 行（`[R]`：`go test ./internal/analysis -run TestSmallSample -v`；失败条件「样本不足出结论」）。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿，全程在 `%TEMP%` 副本（`$env:TEMP\an-mut`）里做。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis -run "TestSmallSample" -count=1
+ok  	tellurion-analytics/internal/analysis	0.069s
+exit 0
+```
+
+## 破坏 1：把最小样本阈值降到 0（0 期也敢下结论）
+
+文件：`internal/analysis/slices.go`
+原始 SHA256：`6D30E5F614E9F02FCF2E038A9CFBCB5A0B8EDE14DD2E0A35AB8AEE85C41AFA1C`
+
+改坏点：`judgeSmallSample` 里 `if samples >= MinSliceSamples {` 改成 `if samples >= 0 {`
+（= 小样本纪律失效，任何切片都能拿到「可下结论」）。
+
+```
+$ go test ./internal/analysis -run "TestSmallSample" -count=1
+--- FAIL: TestSmallSample (0.00s)
+    slices_small_sample_test.go:27: judgeSmallSample(0).known = true, want false
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.070s
+exit 1
+```
+
+还原：把仓内 `internal/analysis/slices.go` 原样拷回副本
+还原后 SHA256：`6D30E5F614E9F02FCF2E038A9CFBCB5A0B8EDE14DD2E0A35AB8AEE85C41AFA1C`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis -run "TestSmallSample" -count=1
+ok  	tellurion-analytics/internal/analysis	0.069s
+exit 0
+```

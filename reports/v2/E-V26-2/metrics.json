@@ -1,0 +1,13 @@
+{
+  "caliber": "slices.regime.v1",
+  "definition_id": "regime.cn.v1",
+  "eid": "E-V26-2",
+  "known": 2,
+  "min_samples": 20,
+  "slices": 4,
+  "stress_known": false,
+  "stress_samples": 12,
+  "threshold_known": true,
+  "threshold_samples": 20,
+  "undetermined": 2
+}
