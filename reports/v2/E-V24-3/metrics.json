@@ -1,0 +1,13 @@
+{
+  "anti_pass": false,
+  "anti_pbo": 1,
+  "caliber": "pbo.cscv.sharpe.v1",
+  "edge_combinations": 252,
+  "edge_configs": 8,
+  "edge_pass": true,
+  "edge_pbo": 0.2619047619047619,
+  "edge_periods": 240,
+  "edge_splits": 10,
+  "eid": "E-V24-3",
+  "threshold": 0.5
+}

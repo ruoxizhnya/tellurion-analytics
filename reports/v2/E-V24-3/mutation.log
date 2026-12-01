@@ -1,0 +1,39 @@
+# E-V24-3 破坏验证日志（I-V24.P4 PBO / CSCV）
+
+依据：设计 §3 E-V24-3 行（`[R]`：`reports/v2/E-V24-3/pbo.md` + 门禁；失败条件「超阈值被晋级」）。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿，全程在 `%TEMP%` 副本（`$env:TEMP\an-mut`）里做。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis -run "TestPBO" -count=1
+ok  	tellurion-analytics/internal/analysis	0.075s
+exit 0
+```
+
+## 破坏 1：把「PBO ≤ 阈值」写死为通过（超阈值也晋级）
+
+文件：`internal/analysis/pbo.go`
+原始 SHA256：`50BCF3AD5D5FB647AA5F5E97CB98851C8472F939E3CE53E8537A3ED7F423368C`
+
+改坏点：`result.Pass = result.PBOScore <= threshold` 改成 `result.Pass = true`
+（= 完全抗相关、PBO=1 的配置也能拿到晋级通行证）。
+
+```
+$ go test ./internal/analysis -run "TestPBO" -count=1
+--- FAIL: TestPBO (0.00s)
+    pbo_test.go:93: PBO=1 必须不晋级
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.071s
+exit 1
+```
+
+还原：把仓内 `internal/analysis/pbo.go` 原样拷回副本
+还原后 SHA256：`50BCF3AD5D5FB647AA5F5E97CB98851C8472F939E3CE53E8537A3ED7F423368C`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis -run "TestPBO" -count=1
+ok  	tellurion-analytics/internal/analysis	0.075s
+exit 0
+```
