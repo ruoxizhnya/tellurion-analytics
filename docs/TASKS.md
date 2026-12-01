@@ -108,6 +108,8 @@ verified-by: 2026-12-01 v2.0 W4 analytics 侧收口（`I-V14.P1/P3/P4/P5` `072de
 > 来源：`tellurion-docs:docs/design/v2-0-implementation-design.md` §2.2 W4 与 §3 验收矩阵；本仓只做落在 analytics 的 I 点。
 >
 > 跨仓腿（本轮不在本仓做，报告与 `COVERAGE.d/w4-analytics-stress-study.md` 逐条标归属）：`I-V14.P2` → `tellurion-kit:statistics/process`（`I-V06.P1`）；`I-V08.P1/P2/P3/P4/P6` → `tellurion:pkg/risk` / `tellurion-kit:statistics/process`；`I-V38.P1/P4/P5` → `tellurion:pkg/risk`，`I-V38.P2` → `tellurion-risk:internal/rule`，`I-V38.P6` → `tellurion-risk:internal/event`。`V-07` / `V-15` 整体仍挂起，未触碰。
+>
+> **关键路径（2026-12-01 主任补记）**：`tellurion-kit:statistics/process`（`I-V06.P1/P2` 估计器与诊断）是 W4 的关键路径，本仓三处都在等它——`I-V14.P2`（GARCH/GJR 条件生成）、`E-V06-1`（过程模型估计口径，kit 侧）、`E-V06-2`（真实数据校准报告，报告落本仓）。kit 侧已派一路专门做估计器；本仓**等其落地再接**，不并行自写第二份（自写即口径分叉，日后无法与 kit 对账）。这条依赖解除前，下述两条 `⏸` 维持不动。
 
 ##### ANALYTICS-V2-W4-STRESS · 压力与合成数据 [P1] ✅ 2026-12-01
 
@@ -161,7 +163,7 @@ verified-by: 2026-12-01 v2.0 W4 analytics 侧收口（`I-V14.P1/P3/P4/P5` `072de
 - **④ 约束与非目标**：**不得**在本仓另写估计器替代（AGENTS.md §3 依赖方向 + 「不替别的仓造实现」）。
 - **⑤ 验收**：重开后 `-run 'TestGARCH'` + 事实检验里出现 GARCH 行。
 - **⑥ 边界**：估计器归 `tellurion-kit:statistics/process`；本仓只做生成与检验。
-- **重开条件**：`tellurion-kit` 交付 `statistics/process`（`I-V06.P1`）并给出 GARCH 估计器口径。
+- **重开条件**：`tellurion-kit` 交付 `statistics/process`（`I-V06.P1`）并给出 GARCH 估计器口径。**关键路径**：这条与 `E-V06-1` / `E-V06-2` 共用 kit 同一估计器腿，kit 侧已有专门一路在推进；本仓只等落地，不并行自写（2026-12-01 主任补记）。
 
 ##### ANALYTICS-V2-W4-CALIBRATION · 真实数据校准报告 [P1] ⏸
 
@@ -171,7 +173,7 @@ verified-by: 2026-12-01 v2.0 W4 analytics 侧收口（`I-V14.P1/P3/P4/P5` `072de
 - **④ 约束与非目标**：不伪造校准数字、不自建估计器、不抓数。
 - **⑤ 验收**：重开后 `-run 'TestProcessCalibration'` + `reports/v2/E-V06-2/calibration.md`。
 - **⑥ 边界**：估计器归 kit，数据归 data；本仓只做校准报告。
-- **重开条件**：`tellurion-kit` 的 `I-V06.P1/P2` 交付，且有可用的真实数据供给（data 服务或脱敏导出）。
+- **重开条件**：`tellurion-kit` 的 `I-V06.P1/P2` 交付，且有可用的真实数据供给（data 服务或脱敏导出）。**关键路径**：与 `I-V14.P2`、`E-V06-1` 共用 kit `statistics/process`；kit 侧已有专门一路在推进，本仓等其落地后再动，不自建估计器、不提前伪造校准数字（2026-12-01 主任补记）。
 
 
 #### 2026-11-13 五角审查 · 档 4 / 档 5（已收口）
