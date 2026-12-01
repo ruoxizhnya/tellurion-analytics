@@ -289,6 +289,23 @@ verified-by: 2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§1 correlation �
   存在且含触发条件的两个要素（`core` / `orchestration` 的 **import** 措辞 + **HTTP 交互不算**）。
   防止「触发条件只活在某个人的脑子里」——裁决改了而文档没跟上 ⇒ 红。
 
+### 6.4.1 窄例外：证据载荷（2026-12-01，B2）
+
+`shadow_comparison` 的**证据载荷**自 `v0.18.0` 起引用 `tellurion-contracts/evidence`，这是
+§6.4 的唯一例外，**不改变**「`analysis` DTO owner = 本仓」的裁决：
+
+- **它不是 analysis DTO**：载荷描述的是证据账本一行（`run.run_evidence` 的
+  `kind=shadow_comparison`），owner 是 orchestration；本仓只是**生产者**。
+- **为什么必须共享**：此前键名与完成判据在本仓（`BuildComparisonEvidence`）与 orch
+  （`validate*`）各有一份，改一边另一边不会红，只能事后对账
+  （`tellurion-orchestration:docs/adr/0007-evidence-assembly-ownership.md` 的「两套真相」代价）。
+- **口径归属**：`report_ref` 必须 `scheme://`、`report_hash` 必填、`complete` 必须 true、
+  `metrics_total > 0` 且 `metrics_failed ∈ [0, total]`、`basis` 二值 —— 这些判据只住在
+  contracts，本仓构造完调 `Validate` 自检，不再复制第二份。
+- **判据**（`TestUpstreamContractOwnerStaysLocal`）：白名单只含
+  `github.com/ruoxizhnya/tellurion-contracts/evidence`；任何**其它** contracts 包仍一律红。
+  放宽白名单必须先改本节与裁决记录。
+
 ## 7. 鉴权现状登记（2026-10-26）
 
 > 本节记录**今天的事实**。目标口径见 `ARCHITECTURE.md` §9.7 R6；两者不得混读。

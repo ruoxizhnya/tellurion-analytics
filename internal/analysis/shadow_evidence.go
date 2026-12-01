@@ -4,11 +4,14 @@ package analysis
 //
 // 背景：`ShadowDeltaReport` 一直只作为函数返回值存在，没有任何仓能把它落进证据账本；
 // orchestration 的 `kind=shadow` 只记「排过影子」，答不出「比完了吗、几条指标、几条没过」。
-// 本文件把报告折成 `kind=shadow_comparison` 的载荷（键与 orchestration 的校验一一对应），
-// 由生产者 POST 到 orchestration 入账。
+// 本文件把报告折成 `kind=shadow_comparison` 的载荷，由生产者 POST 到 orchestration 入账。
+//
+// B2（2026-12-01）起载荷形状与校验归 `tellurion-contracts/evidence`：本仓只负责**算**
+// （条数、指纹、口径）与构造，键名与阈值不再在本仓另写一份 —— 此前 analytics 与 orch
+// 各有一份「哪个字段必填」，改一边另一边不会红（ADR 0007 否决方案 A 的理由）。
 //
 // 三条纪律：
-//  1. 报告坐标必须是可寻址 URI（`scheme://...`），不接受裸字符串；
+//  1. 报告坐标必须是可寻址 URI（`scheme://...`），不接受裸字符串（由契约 `Validate` 判）；
 //  2. `report_hash` 是报告 canonical JSON 的 sha256 —— 坐标说「在哪」，hash 说「是哪一份」；
 //  3. `complete=false` 的报告**不得**构造成证据：调用方应先修数据再入账，
 //     而不是把半成品丢给闸门去猜。
@@ -19,29 +22,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/ruoxizhnya/tellurion-contracts/evidence"
 )
 
-// 影子对照的证据口径。与 strategy / core 的 `basis` 词表一致。
+// 影子对照的证据口径。取值与词表本身都在契约里，这里只保留本仓的既有名字
+// （调用方按 analytics 的常量编码，不必知道它是契约别名的实现细节）。
 const (
 	// ShadowEvidenceBasisOutOfSample 是样本外对照（默认用法）。
-	ShadowEvidenceBasisOutOfSample = "out_of_sample"
+	ShadowEvidenceBasisOutOfSample = evidence.BasisOutOfSample
 	// ShadowEvidenceBasisInSample 是样本内对照：可入账，但闸门不得据此晋级。
-	ShadowEvidenceBasisInSample = "in_sample"
+	ShadowEvidenceBasisInSample = evidence.BasisInSample
 )
-
-// ShadowComparisonEvidence 是 `kind=shadow_comparison` 的载荷。
-type ShadowComparisonEvidence struct {
-	CandidateRunID      string `json:"candidate_run_id"`
-	BaselineRunID       string `json:"baseline_run_id"`
-	BaselineRunSpecHash string `json:"baseline_run_spec_hash"`
-	ShadowSpecHash      string `json:"shadow_spec_hash"`
-	ReportRef           string `json:"report_ref"`
-	ReportHash          string `json:"report_hash"`
-	Basis               string `json:"basis"`
-	Complete            bool   `json:"complete"`
-	MetricsTotal        int    `json:"metrics_total"`
-	MetricsFailed       int    `json:"metrics_failed"`
-}
 
 // MetricsTotal 返回参与判定的指标条数：主指标 1 条 + 全部约束。
 func (r ShadowDeltaReport) MetricsTotal() int { return 1 + len(r.Constraints) }
@@ -68,25 +60,20 @@ func (r ShadowDeltaReport) MetricsFailed() int {
 // 参数：候选 run / 基线 run / 基线 run_spec 指纹 / 口径锁指纹 / 报告坐标 / 对照口径。
 // 返回值直接 `json.Marshal` 后 POST 到 orchestration 的
 // `POST /api/runs/jobs/{id}/shadow-comparison` 即可。
+//
+// 返回前跑一遍契约校验：生产者自己能挡住的半成品，不要留给入账口去拒。
 func (r ShadowDeltaReport) BuildComparisonEvidence(
 	candidateRunID, baselineRunID, baselineRunSpecHash, shadowSpecHash, reportRef, basis string,
-) (ShadowComparisonEvidence, error) {
+) (evidence.ShadowComparisonPayload, error) {
 	if !r.Complete {
-		return ShadowComparisonEvidence{}, fmt.Errorf("shadow: 报告不完整（%s），不得构造成证据入账", strings.TrimSpace(r.Note))
-	}
-	if strings.TrimSpace(reportRef) == "" || !strings.Contains(reportRef, "://") {
-		return ShadowComparisonEvidence{}, fmt.Errorf("shadow: report_ref 必须是可寻址坐标（scheme://...），实际 %q", reportRef)
-	}
-	if basis != ShadowEvidenceBasisOutOfSample && basis != ShadowEvidenceBasisInSample {
-		return ShadowComparisonEvidence{}, fmt.Errorf("shadow: basis 只能是 %s 或 %s，实际 %q",
-			ShadowEvidenceBasisOutOfSample, ShadowEvidenceBasisInSample, basis)
+		return evidence.ShadowComparisonPayload{}, fmt.Errorf("shadow: 报告不完整（%s），不得构造成证据入账", strings.TrimSpace(r.Note))
 	}
 	raw, err := json.Marshal(r)
 	if err != nil {
-		return ShadowComparisonEvidence{}, fmt.Errorf("shadow: marshal report: %w", err)
+		return evidence.ShadowComparisonPayload{}, fmt.Errorf("shadow: marshal report: %w", err)
 	}
 	sum := sha256.Sum256(raw)
-	return ShadowComparisonEvidence{
+	payload := evidence.ShadowComparisonPayload{
 		CandidateRunID:      strings.TrimSpace(candidateRunID),
 		BaselineRunID:       strings.TrimSpace(baselineRunID),
 		BaselineRunSpecHash: strings.TrimSpace(baselineRunSpecHash),
@@ -98,5 +85,9 @@ func (r ShadowDeltaReport) BuildComparisonEvidence(
 		Complete:      r.Complete,
 		MetricsTotal:  r.MetricsTotal(),
 		MetricsFailed: r.MetricsFailed(),
-	}, nil
+	}
+	if err := payload.Validate(payload.CandidateRunID); err != nil {
+		return evidence.ShadowComparisonPayload{}, fmt.Errorf("shadow: 证据载荷不合格：%v", err)
+	}
+	return payload, nil
 }

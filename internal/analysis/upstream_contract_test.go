@@ -142,14 +142,36 @@ func TestServiceAttributionRequiresArtifactDatasetHash(t *testing.T) {
 // contractsModulePath 是本仓**不得**依赖的跨仓模块（裁决 ③：DTO owner 留在本仓）。
 const contractsModulePath = "github.com/ruoxizhnya/tellurion-contracts"
 
+// contractsImportAllowlist 是裁决 ③ 的**窄例外**（2026-12-01，B2，docs/api-schema.md §6.4.1）。
+//
+// `evidence` 不是 analytics 的 `analysis` DTO：它是**证据账本**的载荷形状（键名、可寻址
+// 坐标、完成判据），owner 是 orchestration 的 `run.run_evidence`；用户裁决
+// （`tellurion-orchestration:docs/adr/0007-evidence-assembly-ownership.md`）要求生产者
+// （本仓）与入账方（orch）引用**同一份**契约，而不是各写一套键与阈值。
+// 除这条之外，任何 contracts 包仍一律红 —— 裁决 ③ 的 DTO owner 口径未变。
+var contractsImportAllowlist = map[string]string{
+	contractsModulePath + "/evidence": "证据载荷（shadow_comparison / oos）的跨仓契约；owner = 证据账本，不是 analysis DTO（§6.4.1）",
+}
+
+// keysOf 返回白名单里的包路径（排序：报错文案稳定，便于比对）。
+func keysOf(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for key := range m {
+		out = append(out, key)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // TestUpstreamContractOwnerStaysLocal 钉住「DTO 的 owner = 本仓」。
 //
 // 裁决 ③（tellurion:docs/design/qt-decoupling/cross-repo-decision-record-2026-10-25.md）
 // 判定：`analysis` DTO 留在 analytics 本仓，**不进** contracts；迁移的触发条件是
 // 「core 或 orchestration 出现 import analytics DTO 的 Go 代码」。
 //
-// 本用例守的是触发条件的**反面**：本仓自己一旦 import contracts 的任何包，就说明 DTO 的
-// owner 已经被挪走（或至少开始依赖别处的 DTO）⇒ 触发条件已命中而裁决没跟着改 ⇒ 红。
+// 本用例守的是触发条件的**反面**：本仓自己一旦 import contracts 的**白名单之外**的包，就说明
+// DTO 的 owner 已经被挪走（或至少开始依赖别处的 DTO）⇒ 触发条件已命中而裁决没跟着改 ⇒ 红。
+// 白名单只有一个条目（`evidence`，见上），它是有裁决记录的窄例外，不是「允许依赖 contracts」。
 //
 // 判据从**源码**推导（go/ast 扫全仓 .go 文件的 import），不是手写清单：手写清单会在有人
 // 新增一条 import 时过期，而那时守卫还是绿的——那正是最糟的假绿。
@@ -184,6 +206,9 @@ func TestUpstreamContractOwnerStaysLocal(t *testing.T) {
 				continue
 			}
 			if p == contractsModulePath || strings.HasPrefix(p, contractsModulePath+"/") {
+				if _, allowed := contractsImportAllowlist[p]; allowed {
+					continue
+				}
 				rel, _ := filepath.Rel(root, path)
 				offenders = append(offenders, filepath.ToSlash(rel)+" → "+p)
 			}
@@ -195,9 +220,9 @@ func TestUpstreamContractOwnerStaysLocal(t *testing.T) {
 	}
 	if len(offenders) > 0 {
 		sort.Strings(offenders)
-		t.Fatalf("本仓不得 import %s —— DTO 的 owner 是本仓（裁决 ③）。\n"+
-			"要迁到 contracts，先改 docs/api-schema.md §6.4 的触发条件与裁决记录，再改这里的判据。\n%s",
-			contractsModulePath, strings.Join(offenders, "\n"))
+		t.Fatalf("本仓不得 import %s（白名单外的包）—— DTO 的 owner 是本仓（裁决 ③）。\n"+
+			"允许的例外只有 %v（§6.4.1 的证据载荷）；要再放宽，先改 docs/api-schema.md §6.4 的触发条件与裁决记录，再改这里的判据。\n%s",
+			contractsModulePath, keysOf(contractsImportAllowlist), strings.Join(offenders, "\n"))
 	}
 }
 
