@@ -1,0 +1,39 @@
+# E-V14-3 破坏验证日志（I-V14.P6 合成数据使用纪律）
+
+依据：设计 §3 E-V14-3 行（`[T]`：`go test ./internal/analysis -run TestSyntheticUsage`；失败条件「两次生成不同」）。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿。全程在独立临时副本（`%TEMP%\an-w4-mut`）执行，不动共享工作树。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis -run 'TestSyntheticUsage$' -count=1
+ok  	tellurion-analytics/internal/analysis	0.071s
+exit 0
+```
+
+## 破坏 1：放行所有用途（调参用途也放过）
+
+文件：`internal/analysis/report.go`
+原始 SHA256：`71A5D1922FB094D9A12240394665F8BD6CE7BB34C9C3B512873731E3E89BDBA4`
+
+改坏点：`if usage == "" || usage == SyntheticUsageStressOnly {` → `if true {`
+
+```
+$ go test ./internal/analysis -run 'TestSyntheticUsage$' -count=1
+--- FAIL: TestSyntheticUsage (0.00s)
+    montecarlo_usage_test.go:27: 用途 "tuning" 必须被拒（合成数据不得进调参/晋级链）
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.067s
+FAIL
+exit 1
+```
+
+还原：把仓内原文逐字节写回副本
+还原后 SHA256：`71A5D1922FB094D9A12240394665F8BD6CE7BB34C9C3B512873731E3E89BDBA4`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis -run 'TestSyntheticUsage$' -count=1
+ok  	tellurion-analytics/internal/analysis	0.066s
+exit 0
+```

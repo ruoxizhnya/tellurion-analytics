@@ -338,6 +338,10 @@ func (s *Service) MonteCarlo(ctx context.Context, req MonteCarloRequest) (Report
 	if req.Seed == nil {
 		return Report{}, ErrSeedRequired
 	}
+	// I-V14.P6：合成数据只许压力用途；调参/晋级用途在入口就拒绝（400）。
+	if err := ValidateSyntheticUsage(req.Purpose); err != nil {
+		return Report{}, err
+	}
 	if req.N <= 0 || req.N > MaxMonteCarloN {
 		return Report{}, invalidf("n must be in [1, %d]", MaxMonteCarloN)
 	}

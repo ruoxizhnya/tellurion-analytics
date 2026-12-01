@@ -1,0 +1,11 @@
+{
+  "body_bytes": 386,
+  "caliber": "montecarlo.stress.v1",
+  "diff_seed_differs": 1,
+  "eid": "E-V14-3",
+  "rejected_usages": 3,
+  "reproduced_twice": 2,
+  "runs": 200,
+  "same_seed_match": 1,
+  "seed": 20261201
+}

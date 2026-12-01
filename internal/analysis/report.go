@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -55,4 +56,31 @@ func hashInputs(parts ...string) string {
 
 func writeHashField(h interface{ Write([]byte) (int, error) }, s string) {
 	fmt.Fprintf(h, "%d:%s\n", len(s), s)
+}
+
+// I-V14.P6（E-V14-3）：合成数据的用途纪律。
+//
+// 合成数据（蒙特卡洛 / 压力路径）**只能用于压力与风险边界**，不得作为参数选择、
+// 调优或晋级的输入：用合成数据调参会把「生成器的假设」直接焊进参数，之后无论
+// OOS 多好看都证明不了真实数据上的边际。因此用途不是「文档里写一句」，而是入参
+// 上的可拒绝字段 + 报告体上的显式标记。
+const (
+	// SyntheticUsageStressOnly 是唯一允许的用途。
+	SyntheticUsageStressOnly = "stress_only"
+	// SyntheticUsageTuning 是必须被拒绝的用途（用它就说明合成数据进了调参链）。
+	SyntheticUsageTuning = "tuning"
+)
+
+// ErrSyntheticUsageForbidden 是「合成数据被用于调参/晋级」的拒绝原因。
+var ErrSyntheticUsageForbidden = errors.New("synthetic data is stress-only: parameter tuning is rejected")
+
+// ValidateSyntheticUsage 只放行压力用途；其他用途一律 400 拒绝并点名传入值。
+//
+// 同时包裹 ErrInvalidParams 与 ErrSyntheticUsageForbidden：前者让 HTTP 层给出 400，
+// 后者让调用方（含用例）能按语义判定失败原因，不必解析文本。
+func ValidateSyntheticUsage(usage string) error {
+	if usage == "" || usage == SyntheticUsageStressOnly {
+		return nil
+	}
+	return fmt.Errorf("%w: %w: usage %q", ErrInvalidParams, ErrSyntheticUsageForbidden, usage)
 }
