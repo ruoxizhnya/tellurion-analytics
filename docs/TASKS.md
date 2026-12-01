@@ -79,6 +79,7 @@ verified-by: 2026-12-01 v2.0 W3 `ANALYTICS-V2-W3-WFA-SUMMARY`（`I-V27.P5/P6` / 
 - **⑤ 验收**：`-run TestPreRegisteredMetrics`、`-run TestShadowDelta`；产物 `reports/v2/E-V25-2/delta.md` + metrics.json。
 - **⑥ 边界**：本仓只出对照报告；采纳/晋级由 strategy 门禁记录裁决。
 - **2026-12-01 补记（B1，`I-V43.P5` 生产者腿）**：新增 `internal/analysis/shadow_evidence.go` 的 `ShadowDeltaReport.BuildComparisonEvidence` —— 把报告折成 orchestration `kind=shadow_comparison` 的入账载荷（键与账本校验一一对应），并给出 `report_hash`（报告 canonical JSON 的 sha256，内容寻址）。三条拒绝：**不完整报告**（`Complete=false`，缺 CI）、**裸 ref**（无 `scheme://`）、**`basis` 词表外**。判据 `go test ./internal/analysis -run TestBuildComparisonEvidence -v`；破坏验证：去掉完整性闸 ⇒ `不完整报告不得构造成证据` 红。**尚未接线**：本仓没有把该载荷投递到 orchestration 的运行时调用点（缺 orch 地址配置与投递作业），当前只保证「报告 → 合格载荷」这一步可复现，投递归 B2/B3 单。
+- **2026-12-01 补记（B2 前置腿，载荷收口）**：`BuildComparisonEvidence` 的返回类型改为 `tellurion-contracts v0.18.0` 的 `evidence.ShadowComparisonPayload`，不再自带一份结构；构造后调 `payload.Validate(candidateRunID)` 自检（裸 ref / `basis` 词表外 / 条数越界在生产者即拒）。`basis` 常量改为契约别名的引用（`ShadowEvidenceBasisOutOfSample` / `InSample` 名字保留）。守卫调整：`TestUpstreamContractOwnerStaysLocal` 的白名单**只**含 `tellurion-contracts/evidence`（证据载荷 owner = 证据账本，不是 analysis DTO），裁决依据与代价见 `docs/api-schema.md` §6.4.1；白名单之外任何 contracts 包仍红。破坏验证：去掉契约自检 ⇒ `TestBuildComparisonEvidence_RejectsBareRefAndUnknownBasis` 红。
 
 ##### ANALYTICS-V2-W3-SLICES · 分行情归因 [P1] ✅ 2026-12-01
 
