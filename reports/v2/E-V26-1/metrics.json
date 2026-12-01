@@ -1,0 +1,15 @@
+{
+  "caliber": "slices.regime.v1",
+  "calm_ci_lower": -0.0007564816699367634,
+  "calm_ci_upper": 0.0020077518009728205,
+  "calm_mean_return": 0.0006226129992980645,
+  "calm_samples": 60,
+  "calm_sharpe": 0.10872428379160418,
+  "definition_id": "regime.cn.v1",
+  "eid": "E-V26-1",
+  "known": 2,
+  "min_samples": 20,
+  "slices": 4,
+  "undetermined": 2,
+  "version": "1"
+}

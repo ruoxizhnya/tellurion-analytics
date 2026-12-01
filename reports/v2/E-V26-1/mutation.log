@@ -1,0 +1,39 @@
+# E-V26-1 破坏验证日志（I-V26.P1 切片定义 / P2 切片指标 / P4 归因分解）
+
+依据：设计 §3 E-V26-1 行（`[R]`：`reports/v2/E-V26-1/slices.md` + 门禁；失败条件「缺定义」）。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿，全程在 `%TEMP%` 副本（`$env:TEMP\an-mut`）里做。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis -run "TestSliceDefinition|TestSliceMetrics|TestSliceAttributionBreakdown" -count=1
+ok  	tellurion-analytics/internal/analysis	0.087s
+exit 0
+```
+
+## 破坏 1：去掉「无观测切片」的显式分支（缺失切片被当成小样本）
+
+文件：`internal/analysis/slices.go`
+原始 SHA256：`6D30E5F614E9F02FCF2E038A9CFBCB5A0B8EDE14DD2E0A35AB8AEE85C41AFA1C`
+
+改坏点：`EvaluateSlices` 里 `if metrics.Samples == 0 {` 改成 `if false {`
+（= 没有观测的切片不再标「没有观测」，只按 0 期混进小样本语义）。
+
+```
+$ go test ./internal/analysis -run "TestSliceDefinition|TestSliceMetrics|TestSliceAttributionBreakdown" -count=1
+--- FAIL: TestSliceMetrics (0.00s)
+    slices_test.go:111: crisis（无观测）必须显式出现且不可判定：{... Slice:crisis Samples:0 Known:false Note:样本不足：0 < 20，不可判定 ...}
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.071s
+exit 1
+```
+
+还原：把仓内 `internal/analysis/slices.go` 原样拷回副本
+还原后 SHA256：`6D30E5F614E9F02FCF2E038A9CFBCB5A0B8EDE14DD2E0A35AB8AEE85C41AFA1C`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis -run "TestSliceDefinition|TestSliceMetrics|TestSliceAttributionBreakdown" -count=1
+ok  	tellurion-analytics/internal/analysis	0.087s
+exit 0
+```
