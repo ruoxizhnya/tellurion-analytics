@@ -1,0 +1,88 @@
+# E-V34-3 破坏验证日志（I-V34.P5 容量-成本曲线 + ADT 取数口）
+
+依据：设计 §3 E-V34-3 行（`[R]`：`reports/v2/E-V34-3/capacity.md` + 门禁；失败条件「缺容量曲线」）。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿；三处破坏**全部在独立 worktree** 里做，
+共享工作树只留终态（并发会话不会看到假红）。
+
+- 复绿命令：`go test ./internal/analysis -run "TestCapacityCurve|TestCapacityEvidence" -count=1`（analytics）
+- 取数口判据：`go test ./pkg/risk -run TestLiquidityADTPort -count=1`（core）
+  与 `go test ./pkg/backtest -run TestADTProvider -count=1`（core 适配层）
+
+## 破坏 1：缺数据当 0（core 取数口）
+
+- worktree：`%TEMP%\wt-v34p5-core`（`git worktree add --detach <HEAD>`，HEAD = 496b102）
+- 文件：`pkg/risk/liquidity_adt.go`
+- 基线 SHA256：`98324339888E1D1C29671296B13D7575CFFB3013ECDC8C10ECF040E714509EE7`
+- 改坏点：读数为 0/负/NaN/Inf 时，原本走 `unknownLiquidity`（ADT 归零 + Known=false + error），
+  改成 `reading.Volume = 0` 继续往下走 ⇒ 产出一个 `Known == true` 且 `ADT == 0` 的输入。
+
+```
+$ go test ./pkg/risk -run TestLiquidityADTPort -count=1
+--- FAIL: TestLiquidityADTPort (0.00s)
+    --- FAIL: TestLiquidityADTPort/读数为零/负/非有限_⇒_不可判，且不产生_Known=true_的_0 (0.00s)
+        liquidity_adt_test.go:64: An error is expected but got nil.
+        Messages: 不可判必须带 error，否则调用方会把零值当成结论
+FAIL
+exit 1
+```
+
+还原后 SHA256：`98324339888E1D1C29671296B13D7575CFFB3013ECDC8C10ECF040E714509EE7`
+（与基线逐字节一致）。
+
+```
+$ go test ./pkg/risk -run TestLiquidityADTPort -count=1
+ok  	tellurion/pkg/risk	0.058s
+exit 0
+```
+
+## 破坏 2：容量结论恒真（analytics）
+
+- worktree：`%TEMP%\wt-v34p5-an`（`git worktree add --detach <HEAD>`，HEAD = 02e0607）
+- 文件：`internal/analysis/capacity.go`
+- 基线 SHA256：`0F4808D2C6A8DF8583616815E626AC690302BC507CC1729F902CE68045BB1479`
+- 改坏点：网格「未见顶」分支原本返回 `Known=false`（不可判定），改成把网格上界当容量
+  （`Known=true`、`CapacityAUM = 最后一个网格点`）⇒ 容量结论恒真。
+
+```
+$ go test ./internal/analysis -run TestCapacityCurve -count=1
+--- FAIL: TestCapacityCurve (0.00s)
+    --- FAIL: TestCapacityCurve/网格未见顶_⇒_不可判定，不给数字也不退回网格上界 (0.00s)
+        capacity_test.go:161: 所有网格点净收益为正时不得给出容量：AUM=500000000
+FAIL
+exit 1
+```
+
+还原后 SHA256：`0F4808D2C6A8DF8583616815E626AC690302BC507CC1729F902CE68045BB1479`
+（与基线逐字节一致）。
+
+## 破坏 3：把参与率截断当容量（analytics）
+
+- worktree / 文件 / 基线 SHA256：同上（`0F4808D2C6A8DF8583616815E626AC690302BC507CC1729F902CE68045BB1479`）
+- 改坏点：把「净收益过零点（区间内二分）」替换成 `capacityNotional = ADT × price × 10%`
+  ⇒ 容量退化成单笔截断金额：与 alpha / 价差 / 冲击系数完全无关。
+
+```
+$ go test ./internal/analysis -run TestCapacityCurve -count=1
+--- FAIL: TestCapacityCurve (0.00s)
+    --- FAIL: TestCapacityCurve/不是截断：同_ADT_下改_alpha/价差/冲击系数，容量必须变 (0.00s)
+        capacity_test.go:110: 价差变宽后容量应显著下降：base=100000000 wider=100000000
+    --- FAIL: TestCapacityCurve/主情形：容量落在净收益由正转负的过零点上 (0.00s)
+        capacity_test.go:77: 容量 AUM = 100000000，闭式解 146944444（p*=(23/60)²）
+FAIL
+exit 1
+```
+
+还原后 SHA256：`0F4808D2C6A8DF8583616815E626AC690302BC507CC1729F902CE68045BB1479`
+（与基线逐字节一致）。
+
+```
+$ go test ./internal/analysis -run "TestCapacityCurve|TestCapacityEvidence" -count=1
+ok  	tellurion-analytics/internal/analysis	0.078s
+exit 0
+```
+
+## 与 E-V34-2 的边界（不互相顶替）
+
+`TestParticipationCap` 只钉「ADT×cap 向下取整的单笔截断」；本条的容量来自成本曲线过零点。
+破坏 3 的实测输出就是两者不可互换的证据：截断实现在价差 5→15 bps 时容量一个数都不变，
+而真实曲线从 1.4694e8 掉到 4.6944e7。

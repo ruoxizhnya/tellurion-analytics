@@ -51,6 +51,10 @@ var analyticsEvidenceIDs = []string{
 	// 度量仍按本门禁的口径给：metrics.json 记扫描面（文件/函数/命中/白名单），
 	// 数字取自 `-v` 实跑；破坏验证另见同目录 mutation.log。
 	"E-V23-2",
+	// 2026-12-01 v2.0 W2：I-V34.P5 的容量-成本曲线（`internal/analysis/capacity.go`）。
+	// 判据是「容量 = 净收益过零点」，两种不可判定出口（网格未见顶 / ADT 不可判定）
+	// 都进报告；ADT 由 core `pkg/risk` 的取数口给出，本仓不重算。
+	"E-V34-3",
 }
 
 func TestV2Evidence(t *testing.T) {
