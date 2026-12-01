@@ -18,3 +18,4 @@
 - `E-V26-1` — 分行情切片指标与归因分解（I-V26.P1/P2/P4）：同目录 `slices.md`（四档切片实测指标 + 行业/风格/成本分解与残差）+ `metrics.json` + `mutation.log`。外仓腿：无（`I-V26.P6` 的 `tellurion:pkg/risk` 消费腿另见 E-V26-3）。
 - `E-V26-2` — 切片小样本纪律（I-V26.P3）：同目录 `small-sample.md`（阈值实测 + 夹具各切片判定 + 落证保留情况）+ `metrics.json` + `mutation.log`。外仓腿：无。
 - `E-V26-3` — 可复核的切片标准报告与落证（I-V26.P5/P6）：同目录 `reviewable.md`（章节总览 + 交易清单 + 落证候选）+ `metrics.json` + `mutation.log`。外仓腿归属：`tellurion:pkg/risk`（`I-V26.P6` 的必亏环境识别与消费腿，本仓只出切片证据）。
+- `E-V05-2` — 数据源边际贡献（I-V05.P3）：同目录 `contribution.md`（IC 与 ΔSharpe/ΔMaxDD/ΔTurnover + bootstrap 区间 + 噪声对照）+ `metrics.json` + `mutation.log`。外仓腿：无（权威净值/回撤口径在 `tellurion:pkg/backtest/metrics`，本仓按 ADR-048 D1 只做参考实现）。

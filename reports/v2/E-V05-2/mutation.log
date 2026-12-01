@@ -1,0 +1,39 @@
+# E-V05-2 破坏验证日志（I-V05.P3 边际贡献）
+
+依据：设计 §3 E-V05-2 行（`[R]`：`reports/v2/E-V05-2/contribution.md` + 门禁；失败条件「样本不足」）。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿，全程在 `%TEMP%` 副本（`$env:TEMP\an-mut`）里做。
+
+## 基线（未改坏）
+
+```
+$ go test ./internal/analysis -run "TestContribution" -count=1
+ok  	tellurion-analytics/internal/analysis	0.136s
+exit 0
+```
+
+## 破坏 1：把最小样本阈值降到 0（10 期也给结论）
+
+文件：`internal/analysis/contribution.go`
+原始 SHA256：`03B7FEDB9B61891980BDD18109C48CA7736AC82133EDECAE09F7197FDAA544DB`
+
+改坏点：`judgeContributionSamples` 里 `if samples >= MinContributionSamples {` 改成 `if samples >= 0 {`
+（= 10 期样本也出 verdict，小样本纪律失效）。
+
+```
+$ go test ./internal/analysis -run "TestContribution" -count=1
+--- FAIL: TestContribution (0.04s)
+    contribution_test.go:106: 10 期 < 20 必须不可判定：{Caliber:contribution.marginal.v1 ... Samples:10 Known:true ...}
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.136s
+exit 1
+```
+
+还原：把仓内 `internal/analysis/contribution.go` 原样拷回副本
+还原后 SHA256：`03B7FEDB9B61891980BDD18109C48CA7736AC82133EDECAE09F7197FDAA544DB`
+（还原前后 SHA256 一致，逐字节相同）
+
+```
+$ go test ./internal/analysis -run "TestContribution" -count=1
+ok  	tellurion-analytics/internal/analysis	0.136s
+exit 0
+```

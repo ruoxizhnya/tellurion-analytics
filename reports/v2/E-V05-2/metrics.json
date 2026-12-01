@@ -1,0 +1,17 @@
+{
+  "caliber": "contribution.marginal.v1",
+  "delta_max_drawdown": -0.117345597673987,
+  "delta_sharpe": 0.3589702143749838,
+  "delta_sharpe_lower": 0.23591375512158938,
+  "delta_sharpe_upper": 0.48916046500102767,
+  "delta_turnover": -0.048531555782114655,
+  "eid": "E-V05-2",
+  "ic": 0.8916094047586517,
+  "ic_lower": 0.8745791191850641,
+  "ic_upper": 0.9069593879006915,
+  "min_samples": 20,
+  "noise_verdict": "no_evidence",
+  "samples": 500,
+  "source_id": "datasource.orderflow.v2",
+  "verdict": "contributes"
+}
