@@ -1,0 +1,59 @@
+# E-V23-2 · 前视访问静态守卫的破坏验证（analytics）
+
+- 守卫：`internal/repoguard/no_future_access_test.go`（`TestNoFutureAccess` + 自检腿 `TestNoFutureAccessSelfTest`）
+- 判据命令：`go test ./internal/repoguard -run TestNoFutureAccess -v`
+- 本仓判的前视类别：**滚动窗口/指标的 FA-2 未来窗口切片与 FA-1 未来元素下标**（另有 FA-3 墙钟判定），
+  扫描范围 `internal/analysis`（滚动统计、指标口径、通行证计算）。本仓 1 处命中、1 条白名单（见 §5）。
+
+## 1. 破坏方式（独立 worktree，不动共享工作树）
+
+```
+git worktree add --detach C:\Users\ruoxi\AppData\Local\Temp\wt-ev232-analytics HEAD   # HEAD=6908053
+```
+
+在 worktree 的 `internal/analysis/benchmark.go` 末尾追加一段**真前视**（滚动窗口吃到窗口末端之后的
+观测，等于把未来收益提前算进当前点）：
+
+```go
+// mutation probe：模拟「滚动窗口吃到窗口末端之后的观测」——把未来收益提前算进当前点
+func futureWindowProbeMutation(xs []float64, i int) []float64 { return xs[i+1:] }
+```
+
+## 2. 改坏后的失败证据
+
+```
+$ go test ./internal/repoguard -run TestNoFutureAccess -v
+=== RUN   TestNoFutureAccess
+    no_future_access_test.go:146: 前视静态守卫：扫描 32 个文件 / 220 个函数/方法/闭包，命中 2 处
+    no_future_access_test.go:164: FA-2 前视命中：internal/analysis/benchmark.go:275（函数 futureWindowProbeMutation）
+            FA-2 xs[i+1:]
+--- FAIL: TestNoFutureAccess (0.01s)
+FAIL	tellurion-analytics/internal/repoguard	0.064s
+FAIL
+exit code: 1（非 0，守卫真的红了）
+```
+
+## 3. 还原与哈希
+
+| 时点 | 文件 | SHA256 |
+|---|---|---|
+| 改动前 | `internal/analysis/benchmark.go` | `F0B1B5E0C15FDB8A4589C7A388432E5BACBB8B26D9E85A13F60545F862632828` |
+| `git checkout --` 还原后 | `internal/analysis/benchmark.go` | `F0B1B5E0C15FDB8A4589C7A388432E5BACBB8B26D9E85A13F60545F862632828` |
+
+两处 SHA256 **逐字节一致**（byte-identical）：还原是 `git checkout -- internal/analysis/benchmark.go`。
+
+## 4. 复绿
+
+```
+$ go test ./internal/repoguard -run TestNoFutureAccess
+ok  	tellurion-analytics/internal/repoguard	0.063s
+exit code: 0（复绿）
+```
+
+## 5. 白名单裁决（1 条）
+
+- `internal/analysis/benchmark.go:buildBenchmarkPayload` —— 滚动超额收益点上的 `obs[i+1].date` 是
+  **该窗口末端（已实现）** 的观测日期，只作这条滚动点的日期标签；收益由 `returns[start:i+1]`
+  这段已实现区间算出，不回灌进输入序列。复核条件：该日期被用于对齐取数或参与收益计算。
+
+白名单是自净的：条目不再命中会被报成「陈旧豁免」并要求删掉。
