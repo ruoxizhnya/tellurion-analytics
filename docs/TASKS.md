@@ -46,7 +46,9 @@ verified-by: 2026-11-30 K7 重开条件复核（不成立：RegisterBenchmark �
 - **⑤ 验收**：`go test ./internal/repoguard -run TestV2Evidence -v` → exit 0；破坏验证在独立 worktree 做并留 `reports/v2/<E-ID>/mutation.log`。
 - **⑥ 边界**：`internal/repoguard/**` 只做门禁，不放生产逻辑。
 
-##### ANALYTICS-V2-W3-TCA · 交易成本分析 [P1] 🔶
+##### ANALYTICS-V2-W3-TCA · 交易成本分析 [P1] ✅ 2026-12-01
+
+> 施工记录：P1 `4d3d54e`、P2 `992a5eb`、P3 `23cf1b1`、P6 `1e4b878`、P5 `1091462`；产物 `reports/v2/E-V37-{1,2,3}/`。外仓腿：`I-V37.P4`（core `pkg/marketimpact` + risk 审批）未覆盖，已在 `E-V37-3/improvement.md` 标明。
 
 - **① 目标**：消费 core 权威账本的逐笔分解，产出按标的/时段/算法/规模的聚合、冲击/时机/费用归因、改进前后对照与月度章节。
 - **② 上下文**：本仓无 `tca.go`；`attribution.go` 只有因子/Brinson；core 侧 `pkg/ledger` 的 `DecomposeSlippage`（I-V17.P3）已落，`SlippageDecomposition` 的 wire 字段为 `arrival_price/total_bps/fee_bps/timing_bps/impact_bps/residual_bps/*_known/undetermined`。
@@ -55,7 +57,9 @@ verified-by: 2026-11-30 K7 重开条件复核（不成立：RegisterBenchmark �
 - **⑤ 验收**：`go test ./internal/analysis -run TestTCAPipeline -v`、`-run TestTCAAttribution -v`、`-run TestTCAImprovement -v`；产物 `reports/v2/E-V37-1/tca.md`、`reports/v2/E-V37-2/tca.md` + metrics.json、`reports/v2/E-V37-3/improvement.md`。
 - **⑥ 边界**：本仓只做聚合与报告；逐笔分解与回灌审批分别归 core 账本与 risk。
 
-##### ANALYTICS-V2-W3-PLATEAU · 参数高原与 PBO [P1] ⬜
+##### ANALYTICS-V2-W3-PLATEAU · 参数高原与 PBO [P1] ✅ 2026-12-01
+
+> 施工记录：P1 `844b4f1`、P2 `e3a279f`、P3 `029f80a`、P4 `913e8a4`、P5 `620800b`；产物 `reports/v2/E-V24-{1,2,3,4}/`。外仓腿：`I-V24.P6`（orch 网格预算/缓存）未覆盖，已在 `E-V24-3/pbo.md` 标明。
 
 - **① 目标**：网格预注册、邻域统计、拒绝孤立尖峰、PBO/CSCV、OOS 相关性联动。
 - **② 上下文**：只有 `sensitivity.go` 的网格展开；无 `plateau.go` / `pbo.go`。
@@ -64,7 +68,9 @@ verified-by: 2026-11-30 K7 重开条件复核（不成立：RegisterBenchmark �
 - **⑤ 验收**：`-run TestPlateauGrid`、`-run TestPlateauSelect`、`-run TestPlateauOOS`；产物 `reports/v2/E-V24-1/plateau-map.md`、`E-V24-2/plateau.md`、`E-V24-3/pbo.md`、`E-V24-4/plateau-oos.md`。
 - **⑥ 边界**：本仓只做统计与判定；回测执行与预算归 orchestration。
 
-##### ANALYTICS-V2-W3-SHADOW · 预注册指标与影子增量 [P1] ⬜
+##### ANALYTICS-V2-W3-SHADOW · 预注册指标与影子增量 [P1] ✅ 2026-12-01
+
+> 施工记录：P3 `3fd8be8`、P5 `dcfe900`；产物 `reports/v2/E-V25-2/`。外仓腿：`I-V25.P1/P2/P6`（core `pkg/backtest` + strategy）与 `I-V25.P4`（orch 影子任务）未覆盖，已在 `E-V25-2/delta.md` 标明。
 
 - **① 目标**：影子对照的 analytics 腿——预注册主/约束指标（带 `metric_caliber_id`，事后改拒绝）与 ΔSharpe/ΔMaxDD/ΔTurnover/容量 + CI 报告。
 - **② 上下文**：`benchmark.go:67` 有基准负载但无指标注册；本仓无 `shadow.go`；基线身份/口径锁定/晋级门禁分别在 strategy / core / strategy。
@@ -73,7 +79,9 @@ verified-by: 2026-11-30 K7 重开条件复核（不成立：RegisterBenchmark �
 - **⑤ 验收**：`-run TestPreRegisteredMetrics`、`-run TestShadowDelta`；产物 `reports/v2/E-V25-2/delta.md` + metrics.json。
 - **⑥ 边界**：本仓只出对照报告；采纳/晋级由 strategy 门禁记录裁决。
 
-##### ANALYTICS-V2-W3-SLICES · 分行情归因 [P1] ⬜
+##### ANALYTICS-V2-W3-SLICES · 分行情归因 [P1] ✅ 2026-12-01
+
+> 施工记录：P1/P2/P4 `1f1ce52`、P3 `0b4869f`、P5/P6 `91f8d4d`；产物 `reports/v2/E-V26-{1,2,3}/`。外仓腿：`I-V26.P6` 的 `pkg/risk` 消费腿未覆盖，已在 `E-V26-3/reviewable.md` 标明。
 
 - **① 目标**：切片定义版本化、按切片出指标与 CI、小样本纪律、行业/风格/成本分解与残差、标准报告切片章节与交易清单、切片结果落证据供 V-38 消费。
 - **② 上下文**：`attribution.go` 有因子/Brinson、`metrics.go:70` 有全局指标、`stats.go:18` 有样本标准差、`report.go:17` 有报告 ID、`export.go` 有 HTML/CSV；无切片定义。
@@ -82,7 +90,9 @@ verified-by: 2026-11-30 K7 重开条件复核（不成立：RegisterBenchmark �
 - **⑤ 验收**：`-run TestSliceDefinition`、`-run TestSmallSample`、`-run TestAttributionBreakdown`、`-run TestSliceReport`；产物 `reports/v2/E-V26-1/slices.md`、`E-V26-2/small-sample.md`、`E-V26-3/reviewable.md`。
 - **⑥ 边界**：本仓出切片证据；必亏环境识别与消费归 V-38 / core `pkg/risk`。
 
-##### ANALYTICS-V2-W3-CONTRIBUTION · 边际贡献评估 [P1] ⬜
+##### ANALYTICS-V2-W3-CONTRIBUTION · 边际贡献评估 [P1] ✅ 2026-12-01
+
+> 施工记录：P3 `6be6473`；产物 `reports/v2/E-V05-2/`。外仓腿：无（权威净值口径在 core `pkg/backtest/metrics`，本仓只做参考实现并标 caliber）。
 
 - **① 目标**：评估数据源/因子的边际贡献（IC / Sharpe / 回撤 / 换手 + CI），样本不足标「不可判定」。
 - **② 上下文**：本仓无 `contribution.go`；`benchmark.go`/`report.go`/`stats.go` 可复用。
