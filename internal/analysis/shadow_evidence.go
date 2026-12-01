@@ -57,13 +57,19 @@ func (r ShadowDeltaReport) MetricsFailed() int {
 
 // BuildComparisonEvidence 把报告折成可入账的载荷。
 //
-// 参数：候选 run / 基线 run / 基线 run_spec 指纹 / 口径锁指纹 / 报告坐标 / 对照口径。
+// 参数：候选 run / 基线 run / 基线 run_spec 指纹 / 口径锁指纹 / 候选与基线的**策略身份**
+// 版本 / 报告坐标 / 对照口径。
 // 返回值直接 `json.Marshal` 后 POST 到 orchestration 的
 // `POST /api/runs/jobs/{id}/shadow-comparison` 即可。
 //
+// 两个版本哈希是 B4 起的必填项：闸门要拿「对照双方各是哪一版策略」去和登记身份比对，
+// run id / run_spec 指纹答不了（同一版策略可以有多条 run）。调用方拿不到就别构造载荷 ——
+// 契约会拒，别用空串或 run 指纹顶替。
+//
 // 返回前跑一遍契约校验：生产者自己能挡住的半成品，不要留给入账口去拒。
 func (r ShadowDeltaReport) BuildComparisonEvidence(
-	candidateRunID, baselineRunID, baselineRunSpecHash, shadowSpecHash, reportRef, basis string,
+	candidateRunID, baselineRunID, baselineRunSpecHash, shadowSpecHash,
+	candidateVersionHash, baselineVersionHash, reportRef, basis string,
 ) (evidence.ShadowComparisonPayload, error) {
 	if !r.Complete {
 		return evidence.ShadowComparisonPayload{}, fmt.Errorf("shadow: 报告不完整（%s），不得构造成证据入账", strings.TrimSpace(r.Note))
@@ -74,11 +80,13 @@ func (r ShadowDeltaReport) BuildComparisonEvidence(
 	}
 	sum := sha256.Sum256(raw)
 	payload := evidence.ShadowComparisonPayload{
-		CandidateRunID:      strings.TrimSpace(candidateRunID),
-		BaselineRunID:       strings.TrimSpace(baselineRunID),
-		BaselineRunSpecHash: strings.TrimSpace(baselineRunSpecHash),
-		ShadowSpecHash:      strings.TrimSpace(shadowSpecHash),
-		ReportRef:           strings.TrimSpace(reportRef),
+		CandidateRunID:       strings.TrimSpace(candidateRunID),
+		BaselineRunID:        strings.TrimSpace(baselineRunID),
+		BaselineRunSpecHash:  strings.TrimSpace(baselineRunSpecHash),
+		ShadowSpecHash:       strings.TrimSpace(shadowSpecHash),
+		CandidateVersionHash: strings.TrimSpace(candidateVersionHash),
+		BaselineVersionHash:  strings.TrimSpace(baselineVersionHash),
+		ReportRef:            strings.TrimSpace(reportRef),
 		// 小写十六进制：与仓储里其它证据指纹的写法一致（可直接比对）。
 		ReportHash:    hex.EncodeToString(sum[:]),
 		Basis:         basis,

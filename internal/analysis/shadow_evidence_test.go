@@ -37,6 +37,7 @@ func TestBuildComparisonEvidence_CountsAndHash(t *testing.T) {
 
 	evidence, err := report.BuildComparisonEvidence(
 		"run-candidate-1", "run-baseline-1", "sha256:base", "sha256:spec",
+		"sha256:candidate-version", "sha256:baseline-version",
 		"analytics://shadow-reports/reg-1", ShadowEvidenceBasisOutOfSample)
 	if err != nil {
 		t.Fatalf("BuildComparisonEvidence: %v", err)
@@ -64,6 +65,7 @@ func TestBuildComparisonEvidence_CountsAndHash(t *testing.T) {
 	// 同一份报告、同一坐标 ⇒ 同一 hash（内容寻址，不是随机数）。
 	again, err := report.BuildComparisonEvidence(
 		"run-candidate-1", "run-baseline-1", "sha256:base", "sha256:spec",
+		"sha256:candidate-version", "sha256:baseline-version",
 		"analytics://shadow-reports/reg-1", ShadowEvidenceBasisOutOfSample)
 	if err != nil {
 		t.Fatalf("BuildComparisonEvidence(again): %v", err)
@@ -79,6 +81,7 @@ func TestBuildComparisonEvidence_CountsAndHash(t *testing.T) {
 	}
 	for _, key := range []string{
 		"candidate_run_id", "baseline_run_id", "baseline_run_spec_hash", "shadow_spec_hash",
+		"candidate_version_hash", "baseline_version_hash",
 		"report_ref", "report_hash", "basis", "complete", "metrics_total", "metrics_failed",
 	} {
 		if !strings.Contains(string(raw), `"`+key+`"`) {
@@ -95,6 +98,7 @@ func TestBuildComparisonEvidence_RejectsIncompleteReport(t *testing.T) {
 
 	_, err := report.BuildComparisonEvidence(
 		"run-candidate-1", "run-baseline-1", "sha256:base", "sha256:spec",
+		"sha256:candidate-version", "sha256:baseline-version",
 		"analytics://shadow-reports/reg-1", ShadowEvidenceBasisOutOfSample)
 	if err == nil {
 		t.Fatal("不完整报告不得构造成证据（半成品不能冒充结论）")
@@ -109,6 +113,7 @@ func TestBuildComparisonEvidence_RejectsBareRefAndUnknownBasis(t *testing.T) {
 
 	if _, err := report.BuildComparisonEvidence(
 		"run-candidate-1", "run-baseline-1", "sha256:base", "sha256:spec",
+		"sha256:candidate-version", "sha256:baseline-version",
 		"shadow-reports/reg-1", ShadowEvidenceBasisOutOfSample); err == nil {
 		t.Fatal("裸 ref（无 scheme）不得作为证据坐标")
 	} else if !strings.Contains(err.Error(), "report_ref") {
@@ -117,7 +122,18 @@ func TestBuildComparisonEvidence_RejectsBareRefAndUnknownBasis(t *testing.T) {
 
 	if _, err := report.BuildComparisonEvidence(
 		"run-candidate-1", "run-baseline-1", "sha256:base", "sha256:spec",
+		"sha256:candidate-version", "sha256:baseline-version",
 		"analytics://shadow-reports/reg-1", "whatever"); err == nil {
 		t.Fatal("basis 词表外必须拒绝")
+	}
+
+	// B4：版本绑定缺一不可 —— 拿不到策略身份版本就别构造载荷，别用 run 指纹顶替。
+	if _, err := report.BuildComparisonEvidence(
+		"run-candidate-1", "run-baseline-1", "sha256:base", "sha256:spec",
+		"", "sha256:baseline-version",
+		"analytics://shadow-reports/reg-1", ShadowEvidenceBasisOutOfSample); err == nil {
+		t.Fatal("缺候选版本哈希必须拒绝")
+	} else if !strings.Contains(err.Error(), "candidate_version_hash") {
+		t.Fatalf("错误应点名 candidate_version_hash，实际 %v", err)
 	}
 }
