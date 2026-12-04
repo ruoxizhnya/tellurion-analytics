@@ -1,0 +1,66 @@
+# E-V40-2 破坏验证日志（I-V40.P4 SkillReport schema v1）
+
+依据：`SkillReport.Validate` 的两条关键 fail-closed 判据 —— 缺 `skill_version` 拒绝、
+`succeeded` 但无输出拒绝。失败条件：删掉任一条后对应子测试必须红。
+纪律：改坏 → 跑 → 逐字节还原 → 复绿。破坏在**临时副本**（`%TEMP%\wt-v40p4-analytics`，
+工作区 `robocopy /E /XD .git`）里做，共享工作树只留终态。
+
+- 判据命令：`go test ./internal/analysis -run 'TestSkillReportSchema' -count=1`
+- 文件：`internal/analysis/skill_report.go`
+- 基线 SHA256：`97A578CAAB17FA6AD2051BB6FD3E6F109E2566F56A7F12F66834B7689B877EE6`
+
+## 破坏 1：删「缺 skill_version 拒绝」
+
+- 改坏点：删除 `Validate` 中的
+  `if strings.TrimSpace(r.SkillVersion) == "" { return skillReportInvalid("missing skill_version") }`
+  ⇒ 缺技能版本的产物会被当成合格。
+
+```
+$ go test ./internal/analysis -run 'TestSkillReportSchema' -count=1
+--- FAIL: TestSkillReportSchema (0.00s)
+    --- FAIL: TestSkillReportSchema/rejects_missing_skill_version (0.00s)
+        skill_report_test.go:152: missing skill version 未被拒绝
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.075s
+FAIL
+EXIT=1
+```
+
+还原后 SHA256：`97A578CAAB17FA6AD2051BB6FD3E6F109E2566F56A7F12F66834B7689B877EE6`
+（与基线逐字节一致）。
+
+```
+$ go test ./internal/analysis -run 'TestSkillReportSchema' -count=1
+ok  	tellurion-analytics/internal/analysis	0.074s
+EXIT=0
+```
+
+## 破坏 2：删「succeeded 但无输出拒绝」
+
+- 改坏点：删除 `Validate` 中的
+  `if !hasOutput && !hasHash { return skillReportInvalid("succeeded report has no output: missing output / output_hash") }`
+  ⇒ 成功终态可以既无输出负载也无内容 hash。
+
+```
+$ go test ./internal/analysis -run 'TestSkillReportSchema' -count=1
+--- FAIL: TestSkillReportSchema (0.00s)
+    --- FAIL: TestSkillReportSchema/rejects_succeeded_without_output (0.00s)
+        skill_report_test.go:152: succeeded without output 未被拒绝
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.074s
+FAIL
+EXIT=1
+```
+
+还原后 SHA256：`97A578CAAB17FA6AD2051BB6FD3E6F109E2566F56A7F12F66834B7689B877EE6`
+（与基线逐字节一致）。
+
+```
+$ go test ./internal/analysis -run 'TestSkillReportSchema' -count=1
+ok  	tellurion-analytics/internal/analysis	0.071s
+EXIT=0
+```
+
+## 边界
+
+两次破坏都只证明「这两条拒绝能失败」；不证明技能执行真实性，也不把 schema 校验通过当成执行成功。

@@ -1,0 +1,11 @@
+{
+  "caliber": "skill-report.schema.v1",
+  "eid": "E-V40-2",
+  "rejection_cases": 17,
+  "required_coordinate_fields": 3,
+  "required_core_fields": 6,
+  "schema_version": 1,
+  "subtests": 22,
+  "terminal_states": 2,
+  "valid_cases": 3
+}

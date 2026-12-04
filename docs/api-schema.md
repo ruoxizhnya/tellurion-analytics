@@ -1,7 +1,7 @@
 ---
 status: active
-last-verified: 2026-12-01
-verified-by: 2026-12-01 B2 前置腿（影子对照证据载荷改用 `tellurion-contracts/evidence`，`v0.18.0`）：新增 §6.4.1「窄例外：证据载荷」——owner 是 orchestration 的证据账本（不是 analysis DTO），白名单只含该包；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§1 correlation 增滚动判定入参 / 响应（`rolling[]` / `max_corr` / `pass` / `method_version`）与口径默认值（窗口 60 / 步长 20 / 最小有效样本 40 / 阈值 0.5），§2 词表新增 `409 insufficient_sample`，§3 写明滚动参数进 `params_hash` 且纯矩阵模式哈希形状不变；此前：2026-11-12 AN-REPORT-CONFLICT-409：§2 词表新增写侧 `409 report_conflict`（同 `report_id` 已 completed 且内容不同），§3 写死「同键同内容 no-op / 异内容 409 不可重试」；2026-11-11 代码-文档对齐审计（kit pin v0.1.4→v0.2.0、R2 owner/形状口径、QT-43 引用改指归档）；2026-11-10 R1 偏差①收口（core K4 三态码 + 本仓按契约 code 映射，§6.1；§2.2 表补 409 两码来源）；2026-11-07 SVC-AN-G4 补五类上游失败（401 / 404 / 409 / 503 / 超时）的本仓返回码与重试口径（§2.2，超时 = 出站 10s context 上界）；2026-11-07 SVC-AN-G1 补 `GET /readyz`（就绪探针：PG + 迁移 + 上游装配，无鉴权不限流）、按身份限流（429 `rate_limited`）、上游 4xx/5xx 映射表（§2.1）、幂等语义写死（§3）与「无列表面」声明（§1）；2026-10-26 H6（R2 owner 落本仓 + 触发条件成文于 §6.4；`service` 服务间角色入策略表，ADR-0004）与 SVC-AN-G0（`GET /healthz`）
+last-verified: 2026-12-04
+verified-by: 2026-12-04 I-V40.P4 / E-V40-2：新增 §8「技能诊断产物 `SkillReport` v1」——schema id `analysis.skill_report` / 版本 `v1`，字段与 fail-closed 判据、owner（本仓）、版本策略与门禁锚点；此前：2026-12-01 B2 前置腿（影子对照证据载荷改用 `tellurion-contracts/evidence`，`v0.18.0`）：新增 §6.4.1「窄例外：证据载荷」——owner 是 orchestration 的证据账本（不是 analysis DTO），白名单只含该包；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§1 correlation 增滚动判定入参 / 响应（`rolling[]` / `max_corr` / `pass` / `method_version`）与口径默认值（窗口 60 / 步长 20 / 最小有效样本 40 / 阈值 0.5），§2 词表新增 `409 insufficient_sample`，§3 写明滚动参数进 `params_hash` 且纯矩阵模式哈希形状不变；此前：2026-11-12 AN-REPORT-CONFLICT-409：§2 词表新增写侧 `409 report_conflict`（同 `report_id` 已 completed 且内容不同），§3 写死「同键同内容 no-op / 异内容 409 不可重试」；2026-11-11 代码-文档对齐审计（kit pin v0.1.4→v0.2.0、R2 owner/形状口径、QT-43 引用改指归档）；2026-11-10 R1 偏差①收口（core K4 三态码 + 本仓按契约 code 映射，§6.1；§2.2 表补 409 两码来源）；2026-11-07 SVC-AN-G4 补五类上游失败（401 / 404 / 409 / 503 / 超时）的本仓返回码与重试口径（§2.2，超时 = 出站 10s context 上界）；2026-11-07 SVC-AN-G1 补 `GET /readyz`（就绪探针：PG + 迁移 + 上游装配，无鉴权不限流）、按身份限流（429 `rate_limited`）、上游 4xx/5xx 映射表（§2.1）、幂等语义写死（§3）与「无列表面」声明（§1）；2026-10-26 H6（R2 owner 落本仓 + 触发条件成文于 §6.4；`service` 服务间角色入策略表，ADR-0004）与 SVC-AN-G0（`GET /healthz`）
 ---
 
 # API Schema — tellurion-analytics
@@ -350,3 +350,31 @@ verified-by: 2026-12-01 B2 前置腿（影子对照证据载荷改用 `tellurion
   锚点 = `TestAuthPostureThreeStates`（三态状态码 + code）、`TestResolveAuthMode`（启动裁决与拒绝条件）、`TestLogAuthPosture`（第 3 态 WARN 两件事齐）、
   `TestAuthState3NonLoopbackServesWrites`（非回环 + 显式声明 → 能起且写面 200）。
 - **接线清单（已完成）**：① `AuthStatus` 常量与用例；② 本节与 §2 两行；③ `ARCHITECTURE.md` §9.7 R6；④ 台账「鉴权」条目（已归档到 `docs/archive/tasks-archive-2026-11.md`）；⑤ `service` 档（策略表 + 三条守卫用例 + ADR-0004 + 本节登记）。
+
+## 8. 技能诊断产物 `SkillReport` v1（2026-12-04，I-V40.P4 / E-V40-2）
+
+> 这不是对外 HTTP 端点，而是**技能执行器写、门禁读**的诊断产物契约；与 §6 的上游读取面同属「不进 HTTP 但按契约管理」。
+> 实现：`internal/analysis/skill_report.go`（`SkillReport` + `Validate`）；证据：`reports/v2/E-V40-2/`。
+> **owner = 本仓（analytics）**：agent 侧只消费，不复制第二份；跨仓 wire 共享面未裁决前**不**进 `tellurion-contracts`。
+
+**schema 身份**：`schema_id = analysis.skill_report`，`schema_version = v1`。校验时与常量逐字比对；未知 id / 版本（含空串与「未来版本」）一律拒绝。
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `schema_id` / `schema_version` | 是 | 产物身份；缺失或不等 ⇒ 拒绝 |
+| `skill_name` / `skill_version` | 是 | 技能名与版本；缺任一 ⇒ 拒绝（无法与 agent 侧声明对齐） |
+| `run_id` | 是 | 产物归属的执行 id（追溯坐标，**不是**执行成功证明） |
+| `terminal_state` | 是 | 闭集 `succeeded` / `failed`；没有「进行中」 |
+| `output` | 条件 | 输出负载；`succeeded` 时与 `output_hash` 至少有一个 |
+| `output_hash` | 条件 | 输出内容的 sha256（小写 hex）；与 `output` 同时给时必须一致 |
+| `coordinates.tool` / `params_hash` / `data_version` | 是 | 执行工具、参数指纹、数据版本；缺一不可复现 |
+| `coordinates.model` | 否 | 确定性技能没有模型，留空而非填占位值 |
+| `error.code` / `error.message` | `failed` 时是 | 结构化错误；缺 error 或缺任一子字段 ⇒ 拒绝 |
+
+**fail-closed 判据（`Validate`，错误正文点名缺项）**：缺技能身份 / 缺版本 / 缺 `run_id` / 未知终态 / 坐标缺项 / `succeeded` 但无输出 / `failed` 但无结构化原因 / `output` 与 `output_hash` 不一致，一律返回 `ErrSkillReportInvalid`。
+
+**版本策略**：加字段 = MINOR（`omitempty`，消费端忽略未知字段）；**改字段名 / 删字段 / 改终态词表 / 改必填集合 = MAJOR**——升 `schema_version`（如 `v2`），先改本节再改代码；已入库的 v1 产物继续按 v1 校验，不就地重写。
+
+**边界**：`Validate()` 通过只说明**产物形状合格**，**不证明**某次技能已真实执行、更不证明输出正确；执行真实性归执行器回执，结论归证据账本。
+
+**可执行锚点**：`TestSkillReportSchema`（`go test ./internal/analysis -run TestSkillReportSchema -v`）逐条钉住拒绝条件；`internal/repoguard` 的 `TestV2Evidence` **真实读取** `reports/v2/E-V40-2/report.md`，把报告里的 golden JSON 样本解成 `analysis.SkillReport` 后调生产 `Validate`（不是只检查目录存在，也不是 `-run` 零匹配）。

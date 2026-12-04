@@ -1,7 +1,7 @@
 ---
 status: active
-last-verified: 2026-12-01
-verified-by: 2026-12-01 ANALYTICS-V2-W3-WFA-SUMMARY：§10.1 增 `I-V27.P5/P6` 行（OOS 分布 / CI / 参数漂移 / 失效折；两次 WFA 差异分「窗口变了 / 结果变了」；rolling 追加与全量重算逐折 hash 比对），`E-V27-3` 产物 `reports/v2/E-V27-3/`；此前：2026-12-01 ANALYTICS-V2-W3-WFA-RECORD：§10.1 增 `I-V27.P4` 逐折记录行（请求 / 回执 / 逐折记录 / 汇总四层比对与折 hash；`E-V27-2` 产物 `reports/v2/E-V27-2/`）；此前：2026-12-01 ANALYTICS-V2-W3：§10.1 记录 W3 analytics 侧落地现状（TCA / 参数高原与 PBO / 影子增量 / 切片归因 / 边际贡献的内部能力、caliber id、`reports/v2/` 证据与两套 `TestV2Evidence` 门禁、外仓腿归属）；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§9.4 correlation 行补滚动判定入参 / 响应 / 错误码与口径，§9.6 增滚动口径版本策略；此前：2026-11-30 文档复核（新增 v2 目标指针 / 目标增量节与本次治理修复；仅文档复核，未重验代码现状）；此前：主任裁决 A（ADR-0005）：定位独立只读分析服务/参考实现，core 指标实现不迁移；此前 H6（R2 owner 落本仓（§9.7 R2 + §5 依赖方向）；`service` 服务间角色入策略表，ADR-0004）
+last-verified: 2026-12-04
+verified-by: 2026-12-04 I-V40.P4 / E-V40-2：新增 §10.4「技能诊断产物 `SkillReport` v1」（schema id / 版本、字段、fail-closed 判据、门禁与边界），`E-V40-2` 的 schema 腿由「⏸」改为已落；此前：2026-12-01 ANALYTICS-V2-W3-WFA-SUMMARY：§10.1 增 `I-V27.P5/P6` 行（OOS 分布 / CI / 参数漂移 / 失效折；两次 WFA 差异分「窗口变了 / 结果变了」；rolling 追加与全量重算逐折 hash 比对），`E-V27-3` 产物 `reports/v2/E-V27-3/`；此前：2026-12-01 ANALYTICS-V2-W3-WFA-RECORD：§10.1 增 `I-V27.P4` 逐折记录行（请求 / 回执 / 逐折记录 / 汇总四层比对与折 hash；`E-V27-2` 产物 `reports/v2/E-V27-2/`）；此前：2026-12-01 ANALYTICS-V2-W3：§10.1 记录 W3 analytics 侧落地现状（TCA / 参数高原与 PBO / 影子增量 / 切片归因 / 边际贡献的内部能力、caliber id、`reports/v2/` 证据与两套 `TestV2Evidence` 门禁、外仓腿归属）；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§9.4 correlation 行补滚动判定入参 / 响应 / 错误码与口径，§9.6 增滚动口径版本策略；此前：2026-11-30 文档复核（新增 v2 目标指针 / 目标增量节与本次治理修复；仅文档复核，未重验代码现状）；此前：主任裁决 A（ADR-0005）：定位独立只读分析服务/参考实现，core 指标实现不迁移；此前 H6（R2 owner 落本仓（§9.7 R2 + §5 依赖方向）；`service` 服务间角色入策略表，ADR-0004）
 ---
 
 # 架构 — tellurion-analytics
@@ -237,7 +237,7 @@ tellurion-analytics ──(只读)──► core / run（结果）
 - **本仓增量**：提供只读对照；启动动态路由后增加显式 `seed` 的压力检验（**2026-12-01 W4 已落**：见 §10.2，`internal/analysis/stress` 的块重抽样 / 场景库 / 风格化事实；动态路由本身仍在 core）。
 - **对外契约边界**：DTO 冻结在本仓 `internal/analysis/model.go`（R1/R2 的 owner 已裁 = 本仓），**不依赖 `contracts`**；对外只有 `api-schema.md` 里那几条 HTTP，写入只限 `analysis.*`。v2 目标不新增跨仓形状，也不把 DTO 迁去 contracts——触发条件写死在 `api-schema.md` §6.4（core 或 orchestration 出现 import analytics DTO 的 Go 代码）。
 - **依赖方向**：上游 `pgx` + `kit`（鉴权机制）；只读 core / `run` 与 data，不反向调用。v2 不改变——`TestUpstreamContractOwnerStaysLocal` 钉住「本仓源码零 contracts import」。
-- **验收判据指向**：16 组 `V-` / 43 个 `I-` 点 / 28 条 `E-`，逐条见 §10.3。其中 V-15 的 6 个 `I-` 点全挂起（TSFM 未立 ADR），`E-V40-2` 的 `SkillReport` schema 腿本仓 ⏸；外仓腿（core 账本 / walkforward、risk、orch、kit）逐条登记在 `reports/v2/COVERAGE.d/`。
+- **验收判据指向**：16 组 `V-` / 43 个 `I-` 点 / 28 条 `E-`，逐条见 §10.3。其中 V-15 的 6 个 `I-` 点全挂起（TSFM 未立 ADR），`E-V40-2` 的 `SkillReport` schema 腿**本仓已落（2026-12-04，见 §10.4）**；外仓腿（core 账本 / walkforward、risk、orch、kit）逐条登记在 `reports/v2/COVERAGE.d/`。
 - **门禁关联**：P1c（策略间滚动相关性判定入口归本仓，ODR-075 D3；**已落 2026-11-30**，`POST /api/analysis/correlation` 增滚动判定）、P2a（规则 / HMM 确定性基线对照，仅启动动态路由时）、P2b。
 - **不变边界**：不接管 core 指标权威；纯只读、无 `seed` 的随机禁止；不改回测结果。
 
@@ -304,3 +304,16 @@ tellurion-analytics ──(只读)──► core / run（结果）
 | V-40 | I-V40.P4 | E-V40-2 |
 | V-42 | I-V42.P2 | E-V42-1 |
 | V-44 | I-V44.P5 | E-V44-2 |
+
+### 10.4 技能诊断产物 `SkillReport` v1（现状，2026-12-04）
+
+> `I-V40.P4` / `E-V40-2` 的 analytics 腿。契约正文在 `docs/api-schema.md` §8；本节只记分层与门禁。
+
+| 层 | 落点 | 说明 |
+|---|---|---|
+| 产物契约 | `internal/analysis/skill_report.go` | `SkillReport`（schema id `analysis.skill_report` / 版本 `v1`）+ fail-closed `Validate`；拒绝缺技能身份 / 缺版本 / 缺 `run_id` / 未知终态 / 坐标缺项 / `succeeded` 无输出 / `failed` 无结构化原因 / `output` 与 `output_hash` 不一致 |
+| 内容寻址 | `SkillOutputHash` | 输出负载的 sha256；`output` 与 `output_hash` 同时给时必须一致 |
+| 登记门禁 | `internal/repoguard` 的 `TestV2Evidence` | 真实读取 `reports/v2/E-V40-2/report.md`：正文钉住 schema 身份 / 字段 / 两条拒绝路径；golden JSON 解成 `analysis.SkillReport` 后调生产 `Validate` |
+| 统计门禁 | `internal/analysis` 的 `TestV2Evidence` | 同目录 `metrics.json` 的 `eid` / `caliber` + 报告正文的 E-ID /「实测」/「生成方式」 |
+
+**边界**：本仓只做**产物契约与门禁**；`Validate()` 通过不证明某次技能已真实执行，也不证明输出正确。执行真实性归执行器回执，结论归证据账本。agent 侧只消费本契约，不复制第二份；跨仓 wire 共享面未裁决前不进 `tellurion-contracts`。

@@ -55,6 +55,9 @@ var analyticsEvidenceIDs = []string{
 	// 判据是「容量 = 净收益过零点」，两种不可判定出口（网格未见顶 / ADT 不可判定）
 	// 都进报告；ADT 由 core `pkg/risk` 的取数口给出，本仓不重算。
 	"E-V34-3",
+	// 2026-12-04 v2.0：I-V40.P4 的技能诊断产物 schema（`internal/analysis/skill_report.go`）。
+	// 本仓只做产物契约与门禁；「schema 校验通过」不等于「某次技能已真实执行」。
+	"E-V40-2",
 }
 
 func TestV2Evidence(t *testing.T) {

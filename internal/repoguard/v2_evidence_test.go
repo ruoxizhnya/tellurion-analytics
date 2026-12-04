@@ -54,6 +54,7 @@ package repoguard
 //     报告文件只会逼人写假报告；但 mutation.log 的四要素（R-E）一样要满足。
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -63,6 +64,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"tellurion-analytics/internal/analysis"
 )
 
 const (
@@ -148,6 +151,7 @@ func TestV2Evidence(t *testing.T) {
 	v2CheckTestEvidence(t, root, reg) // `[T]`（含 R-E）
 	v2CheckNoneDeclaration(t, reg)    // R-C
 	v2CheckOrphanDirs(t, root, reg)   // R-D
+	v2CheckSkillReportEvidence(t, root)
 }
 
 // v2RepoRoot 返回仓根：本文件在 <root>/internal/repoguard/ 下。
@@ -690,6 +694,93 @@ func v2UncoveredIssues(dir, id string) []string {
 		issues = append(issues, "UNCOVERED.md 缺「重开条件」段")
 	}
 	return issues
+}
+
+// E-V40-2 的 schema 身份。门禁从生产常量取，避免报告与代码各写一份版本号。
+const v2SkillReportEvidenceID = "E-V40-2"
+
+// v2CheckSkillReportEvidence 落实 I-V40.P4 / E-V40-2 的报告判据：
+// **真实读取** reports/v2/E-V40-2/report.md，按契约校验内容 —— 不是「目录存在」，
+// 也不是靠 `-run` 零匹配空跑变绿。
+//
+// 两层判据：
+//  1. 正文必须钉住 schema 身份 / 必填字段 / 两条拒绝路径与验收命令；
+//  2. `<!-- skill-report:sample:valid -->` 之后的 golden JSON 样本必须能被
+//     `analysis.SkillReport.Validate` 接受，且身份与代码常量一致。
+//
+// 这里**不**读「某次技能执行」：报告是产物契约证据，执行真实性归执行器回执。
+func v2CheckSkillReportEvidence(t *testing.T, root string) {
+	t.Helper()
+	dir := filepath.Join(root, v2EvidenceRoot, v2SkillReportEvidenceID)
+	path := filepath.Join(dir, "report.md")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%s 失败：读不到报告产物 %s：%v", v2SkillReportEvidenceID, path, err)
+	}
+	report := string(raw)
+	for _, marker := range []string{
+		v2SkillReportEvidenceID,
+		analysis.SkillReportSchemaID,
+		analysis.SkillReportSchemaVersion,
+		"`schema_id`",
+		"`schema_version`",
+		"`skill_name`",
+		"`skill_version`",
+		"`run_id`",
+		"`terminal_state`",
+		"`output_hash`",
+		"`coordinates`",
+		"missing skill_version",
+		"succeeded report has no output",
+		"TestSkillReportSchema",
+		"不证明",
+	} {
+		if !strings.Contains(report, marker) {
+			t.Errorf("%s 失败：报告缺 %q —— 判据必须真实写明 schema 身份 / 字段 / 拒绝路径，不能只放目录", v2SkillReportEvidenceID, marker)
+		}
+	}
+
+	sample := v2SkillReportSample(t, report)
+	var decoded analysis.SkillReport
+	if err := json.Unmarshal([]byte(sample), &decoded); err != nil {
+		t.Fatalf("%s 失败：报告里的 golden 样本不是合法 SkillReport JSON：%v", v2SkillReportEvidenceID, err)
+	}
+	if err := decoded.Validate(); err != nil {
+		t.Fatalf("%s 失败：报告里的 golden 样本没通过生产 Validate：%v", v2SkillReportEvidenceID, err)
+	}
+	if decoded.SchemaID != analysis.SkillReportSchemaID || decoded.SchemaVersion != analysis.SkillReportSchemaVersion {
+		t.Fatalf("%s 失败：golden 样本身份 = (%q, %q)，与代码常量 (%q, %q) 不一致",
+			v2SkillReportEvidenceID, decoded.SchemaID, decoded.SchemaVersion,
+			analysis.SkillReportSchemaID, analysis.SkillReportSchemaVersion)
+	}
+	if decoded.TerminalState != analysis.SkillSucceeded {
+		t.Fatalf("%s 失败：golden 样本应演示成功终态，实为 %q", v2SkillReportEvidenceID, decoded.TerminalState)
+	}
+}
+
+// v2SkillReportSample 取出报告里标记过的 golden JSON 块。
+func v2SkillReportSample(t *testing.T, report string) string {
+	t.Helper()
+	const marker = "<!-- skill-report:sample:valid -->"
+	i := strings.Index(report, marker)
+	if i < 0 {
+		t.Fatalf("%s 失败：报告缺 %s 标记（golden 样本是机器可校验的那一段）", v2SkillReportEvidenceID, marker)
+	}
+	rest := report[i+len(marker):]
+	fence := strings.Index(rest, "```json")
+	if fence < 0 {
+		t.Fatalf("%s 失败：%s 之后没有 ```json 代码块", v2SkillReportEvidenceID, marker)
+	}
+	body := rest[fence+len("```json"):]
+	end := strings.Index(body, "```")
+	if end < 0 {
+		t.Fatalf("%s 失败：golden JSON 代码块没有闭合", v2SkillReportEvidenceID)
+	}
+	sample := strings.TrimSpace(body[:end])
+	if sample == "" {
+		t.Fatalf("%s 失败：golden JSON 代码块为空", v2SkillReportEvidenceID)
+	}
+	return sample
 }
 
 // TestV2EvidenceNoneScope 钉住 R-C 的**文件级**范围（2026-12-01 订正）。
