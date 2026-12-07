@@ -93,11 +93,13 @@ var ErrAttributionOverExplains = errors.New("attribution over-explains metric de
 // Metrics 是两侧**共用**的指标集合：两侧由各自引擎算好，本模型只做差。
 //
 // TradeCount 用 float64 是为了与其他指标统一做 delta（计数在容差比较里当普通数值）。
+//
+// JSON 标签只服务 wire 与报告体（V3.0 M2 T6a）：键名 = 指标名词表，**不改任何判定**。
 type Metrics struct {
-	TotalReturn float64
-	Sharpe      float64
-	MaxDrawdown float64
-	TradeCount  float64
+	TotalReturn float64 `json:"total_return"`
+	Sharpe      float64 `json:"sharpe"`
+	MaxDrawdown float64 `json:"max_drawdown"`
+	TradeCount  float64 `json:"trade_count"`
 }
 
 // value 返回指标名对应的数值；未知指标名返回 ok=false（词表只认 diffMetricNames）。
@@ -120,23 +122,28 @@ func (m Metrics) value(name string) (float64, bool) {
 //
 // EvidenceRef 是归因依据的**内容坐标**（64 位小写 hex 的 content_hash）：没有证据坐标
 // 的归因一律拒绝（fail-closed），否则「归因」会退化成「我说是成本就是成本」。
+//
+// JSON 标签（V3.0 M2 T6a）只服务 wire 与报告体；校验判据一个字没动。
 type AttributionItem struct {
-	Metric      string    // 指标名，必须在 Metrics 的字段集合里
-	Class       DiffClass // 四类闭集之一，一条只属于一类
-	Amount      float64   // 该类解释的 delta 量（batch - event 方向）
-	EvidenceRef string    // 64 位小写 hex：归因依据的内容坐标
+	Metric      string    `json:"metric"`       // 指标名，必须在 Metrics 的字段集合里
+	Class       DiffClass `json:"class"`        // 四类闭集之一，一条只属于一类
+	Amount      float64   `json:"amount"`       // 该类解释的 delta 量（batch - event 方向）
+	EvidenceRef string    `json:"evidence_ref"` // 64 位小写 hex：归因依据的内容坐标
 }
 
 // DiffInput 是差异归因的输入。Attribution 由调用方（人或工具）给出，
 // 本模型只校验与归类，不生成归因（生成归因需要读证据，那是调用方的事）。
+//
+// JSON 标签（V3.0 M2 T6a）是 wire 请求形状：`POST /api/analysis/batch-event-diff`
+// 直接严格解码成这个结构。判定判据（`validateDiffInput`）一个字没动。
 type DiffInput struct {
-	DefinitionHash string
-	BatchRunID     string
-	EventRunID     string
-	Batch          Metrics
-	Event          Metrics
-	Tolerance      float64           // 每指标统一的判等容差（>=0）；0 = 严格相等
-	Attribution    []AttributionItem // 由调用方给出，本模型只校验与归类
+	DefinitionHash string            `json:"definition_hash"`
+	BatchRunID     string            `json:"batch_run_id"`
+	EventRunID     string            `json:"event_run_id"`
+	Batch          Metrics           `json:"batch"`
+	Event          Metrics           `json:"event"`
+	Tolerance      float64           `json:"tolerance"`    // 每指标统一的判等容差（>=0）；0 = 严格相等
+	Attribution    []AttributionItem `json:"attributions"` // 由调用方给出，本模型只校验与归类
 }
 
 // BatchEventDiff 是差异归因的读模型（内存，不落库）。

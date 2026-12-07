@@ -130,6 +130,9 @@ const (
 	// TypeWalkForward 是滚动前向验证父作业的报告（V-27.P3 读面）。
 	// 它的 run_id 列放的是**父作业 id**：报告归属的坐标就是父记录，不是某一腿 run。
 	TypeWalkForward AnalysisType = "walkforward"
+	// TypeBatchEventDiff 是 Batch/Event 差异归因报告（V3.0 M2 T6a / 裁决 C-6）。
+	// 它的 run_id 列放的是 `batch_run_id`；`event_run_id` 与归因进 params_hash。
+	TypeBatchEventDiff AnalysisType = "batch_event_diff"
 )
 
 // Report 是 analysis.reports 的一行。

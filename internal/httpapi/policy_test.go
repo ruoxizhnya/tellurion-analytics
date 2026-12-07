@@ -123,11 +123,11 @@ func TestPolicy_ServiceRoleCoexistsWithHumanRoles(t *testing.T) {
 // 端点上）是同一条纪律的两面：一个钉「不许多开」，一个钉「不许漏开」。
 func TestPolicy_ServiceRoleDeclaredOnEveryRoute(t *testing.T) {
 	policy := PolicyEntries()
-	// 12 = 9 条分析面（6 个计算端点 + WFA 报告出口 + 2 个报告读取）
+	// 13 = 10 条分析面（7 个计算端点 + 1 条批/事件差异报告出口 + 2 个报告读取）
 	//      + 3 条 M0-01 LabelSpec 内部面（1 写 + 2 读）。
 	// 端点数变了先改本用例：这是「新端点必须显式表态 role」的闸。
-	if len(policy) != 12 {
-		t.Fatalf("策略表有 %d 条端点，want 12 —— 端点数变了先改本用例", len(policy))
+	if len(policy) != 13 {
+		t.Fatalf("策略表有 %d 条端点，want 13 —— 端点数变了先改本用例", len(policy))
 	}
 	for route, rule := range policy {
 		declared := false

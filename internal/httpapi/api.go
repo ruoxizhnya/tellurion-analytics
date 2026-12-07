@@ -14,7 +14,7 @@ import (
 // MaxBodyBytes 是单个请求体上限。分析请求只有小 JSON（网格除外，1 MiB 足够）。
 const MaxBodyBytes = 1 << 20
 
-// Server 是分析服务的 HTTP 面（12 个端点，docs/api-schema.md §1 / §9）。
+// Server 是分析服务的 HTTP 面（13 个端点，docs/api-schema.md §1 / §9）。
 //
 // 未接线的上游端口由 Service fail-closed 成 503 dependency_unavailable；
 // 所有端点都过鉴权闸（裁-15 / docs/ARCHITECTURE.md §9.7 R6）。
@@ -68,6 +68,9 @@ func (s *Server) routes() []routeSpec {
 		{"POST /api/analysis/montecarlo", s.monteCarlo},
 		{"POST /api/analysis/correlation", s.correlation},
 		{"POST /api/analysis/walkforward-report", s.walkForwardReport},
+		// V3.0 M2 T6a（裁决 C-6）：差异归因**必须先持久化**成内容寻址报告，
+		// bundle 只引用本报告的 report_ref / report_hash。
+		{"POST /api/analysis/batch-event-diff", s.batchEventDiff},
 		{"GET /api/analysis/reports/{id}", s.getReport},
 		{"GET /api/analysis/reports/{id}/export", s.exportReport},
 		// V3.0 M0-01：LabelSpec owner 纵切（设计 §7.3）。内部面，不是对外分析端点。
@@ -289,6 +292,30 @@ func (s *Server) walkForwardReport(w http.ResponseWriter, r *http.Request) {
 		"parent_job_id": sub.ParentJobID,
 		"report_ref":    sub.ReportRef,
 		"report_hash":   sub.ReportHash,
+	})
+}
+
+// batchEventDiff 是 V3.0 M2 T6a 的差异归因报告端点（**同步、持久化**）。
+//
+// 请求 = M1 读模型的输入形状（`analysis.DiffInput`，严格解码）；响应 = 公共信封
+// + 报告体（含 conclusion / unattributed）+ 端点级 `report_ref` / `report_hash`。
+//
+// 坐标不进报告体：`report_hash` 是报告体的指纹，写进体里就是自指（哈希包含自己）。
+func (s *Server) batchEventDiff(w http.ResponseWriter, r *http.Request) {
+	var req analysis.DiffInput
+	if err := decodeBody(w, r, &req); err != nil {
+		writeInvalidParams(w, err)
+		return
+	}
+	sub, err := s.svc.BatchEventDiff(r.Context(), req)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var payload analysis.BatchEventDiffPayload
+	writeMerged(w, sub.Report, &payload, map[string]any{
+		"report_ref":  sub.ReportRef,
+		"report_hash": sub.ReportHash,
 	})
 }
 

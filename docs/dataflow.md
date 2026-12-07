@@ -1,7 +1,7 @@
 ---
 status: active
-last-verified: 2026-12-06
-verified-by: 2026-12-06 V3.0 M0-01：§2 增第 9 条 LabelSpec 内部写/读链路（canonical TEXT + hash、只插不改、`/caliber` 只回引用），§4 增不变量 10（hash 覆盖 canonical 且不含自身、同版本单 hash、重启后逐字节一致）；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：correlation 链路补滚动判定（`max_corr` / `pass` / `method_version`，样本不足 409 `insufficient_sample`），§4 增第 9 条不变量；此前：2026-11-10 R1 偏差①收口（读取边 `ResultReader` 按 core K4 契约 code 映射三态；失败模式表「还在跑 / 引擎故障」行改 409）；SVC-AN-G4（读取边补出站 10s 上界 + 五类失败口径指针 §2.2）；R1 换面（读取边 `ResultReader` = core 持久读面）
+last-verified: 2026-12-07
+verified-by: 2026-12-07 V3.0 M2 T6a（裁决 C-6）：§1 / §2 增第 10 条链路（`POST /api/analysis/batch-event-diff` = M1 差异归因**先持久化**为内容寻址报告，`report_ref` / `report_hash` 供 bundle 引用，**无新表 / 零 DDL**），§3 增「未归因被写成一致」失败点，§4 增不变量 11。此前：2026-12-06 V3.0 M0-01：§2 增第 9 条 LabelSpec 内部写/读链路（canonical TEXT + hash、只插不改、`/caliber` 只回引用），§4 增不变量 10（hash 覆盖 canonical 且不含自身、同版本单 hash、重启后逐字节一致）；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：correlation 链路补滚动判定（`max_corr` / `pass` / `method_version`，样本不足 409 `insufficient_sample`），§4 增第 9 条不变量；此前：2026-11-10 R1 偏差①收口（读取边 `ResultReader` 按 core K4 契约 code 映射三态；失败模式表「还在跑 / 引擎故障」行改 409）；SVC-AN-G4（读取边补出站 10s 上界 + 五类失败口径指针 §2.2）；R1 换面（读取边 `ResultReader` = core 持久读面）
 ---
 
 # Dataflow — tellurion-analytics
@@ -18,7 +18,7 @@ verified-by: 2026-12-06 V3.0 M0-01：§2 增第 9 条 LabelSpec 内部写/读链
                    ↓  只读
           tellurion-analytics  ── 写 analysis.*
                    │
-                   ├── 同步：metrics / benchmark / attribution / correlation / walkforward-report
+                   ├── 同步：metrics / benchmark / attribution / correlation / walkforward-report / batch-event-diff
                    └── 异步 job：sensitivity / montecarlo（seed 必填）
                    ↓
               report（JSON / HTML / CSV）──► ui
@@ -27,9 +27,9 @@ verified-by: 2026-12-06 V3.0 M0-01：§2 增第 9 条 LabelSpec 内部写/读链
 ## 2. 关键时序
 
 0. **鉴权闸 → 限流**（2026-10-25 接线，2026-10-26 加 `service` 档，2026-11-07 加按身份限流，2026-11-12 收紧为三态）：每个业务请求先过 `requireAuth`——未装配 Authorizer → 503 `auth_unavailable`；
-   无 secret（第 2 态）时读端点直接放行、写端点 503 `auth_unavailable`；无 secret + 显式声明（第 3 态）时任何绑定都放开写面（启动 WARN）；有 secret 时无凭证 / 坏 token → 401，角色不足 → 403；7 个 POST 需 `trader` 及以上（+ admin + **service**），2 个 GET 需 `viewer` 及以上（+ trader + admin + **service**）。
+   无 secret（第 2 态）时读端点直接放行、写端点 503 `auth_unavailable`；无 secret + 显式声明（第 3 态）时任何绑定都放开写面（启动 WARN）；有 secret 时无凭证 / 坏 token → 401，角色不足 → 403；9 个 POST 需 `trader` 及以上（+ admin + **service**），4 个 GET 需 `viewer` 及以上（+ trader + admin + **service**）。
    鉴权通过后按身份令牌桶限流（默认 50 rps / burst 200），超限 429 `rate_limited` + `Retry-After: 1`——顺序固定，故 401/403 与 429 可区分。
-   `service` 是**服务间**角色（core 代机器调本仓用，ADR-0004）：本仓 9 条端点全是分析计算 / 报告读取，没有审批 / 留痕 / 配置 / 交易面，
+   `service` 是**服务间**角色（core 代机器调本仓用，ADR-0004）：本仓 13 条端点全是分析计算 / 报告读取，没有审批 / 留痕 / 配置 / 交易面，
    故全表开放；签发与分发不在本仓。通过后才进入下面的计算 / 读取链路。
    **探针豁免**：`/healthz`（进程活着）与 `/readyz`（PG + 迁移 + 上游装配齐才 200）直接挂载，不过鉴权、不占限流桶。
 1. `POST /api/analysis/metrics {run_id}` → 拉结果 DTO → 分区（`from_result` 原样 / `computed` 补算）→ 落 `analysis.reports`
@@ -41,6 +41,7 @@ verified-by: 2026-12-06 V3.0 M0-01：§2 增第 9 条 LabelSpec 内部写/读链
 7. `POST /api/analysis/walkforward-report {parent_job_id}`（V-27.P3 报告出口，**显式同步**）→ 读编排父记录（`GET /api/runs/parents/{id}`，只消费 `summary.Windows` 的 run 坐标与结论）→ 逐腿读 run 结果（四值原样）→ 调 core `POST /api/walkforward/metrics` 拿唯一口径的汇总 → 组装报告落 `analysis.reports`（`analysis_type='walkforward'`）→ `PATCH /api/runs/parents/{id}/report` 回填 `report_ref` / `report_hash`。判据：父作业未终态、汇总缺窗、任窗 `pending`/`invalid`/`failed` 一律拒绝并点名折号；写回同值 200、异值 409 `report_conflict`（不重试、不覆盖）
 8. `GET /api/analysis/reports/{id}` → 读报告；导出走 `/export?format=html|csv`（确定性渲染）
 9. `POST /internal/research/labels`（V3.0 M0-01，**服务间内部面**）→ 严格解码（拒未知字段）→ 形状 / 词表 / 收益口径闭集 / `content_hash` 重算 → 落 `analysis.label_specs`（canonical TEXT + hash，只插不改）。同 `(label_id, version)` 同 hash = no-op，异 hash = `409 label_spec_conflict`；`GET /internal/research/labels/{id}/{version}` 按版本身份读回（不回退最新版本），`/caliber` 只回引用、**不重算指标**。本仓不生成标签、不切分、不训练。
+10. `POST /api/analysis/batch-event-diff`（V3.0 M2 T6a，裁决 C-6，**同步**）→ 严格解码成 M1 输入形状 → 纯函数 `BuildBatchEventDiff`（四类归因闭集 + 三态结论，**判定逻辑不动**）→ 组装报告体（输入 + delta + `unattributed[]` + `conclusion`）→ 落**既有** `analysis.reports`（`analysis_type='batch_event_diff'`，`run_id=batch_run_id`）→ 回执 `report_ref = analysis://batch-event-diff-reports/<report_id>`、`report_hash` = 报告体结构体 canonical sha256。**无新表、零 DDL**：bundle 只引用这份报告，不重算指标。未归因 ⇒ `inconclusive` + 非空 `unattributed[]`，不落「宣称一致」的报告。
 
 **读取边（`internal/upstream`）**
 
@@ -76,6 +77,7 @@ verified-by: 2026-12-06 V3.0 M0-01：§2 增第 9 条 LabelSpec 内部写/读链
 | Brinson 没有 holdings artifact | 归因算不出来 | provider 未配置 ⇒ 503；配置了但 artifact 缺失 ⇒ 409 `run_result_incomplete`；**不用成交明细倒推持仓**（R2） |
 | 基准口径不同（全收益 vs 价格） | 超额失真 | 409 `benchmark_data_unavailable`（登记口径 vs 序列口径不一致即拒）；基准登记时钉住口径 + hash |
 | 报告格式变更 | 历史报告打不开 | 保留旧读取器 |
+| 有 delta 却无归因 | 差异被写成「一致」 | `conclusion=inconclusive` + 非空 `unattributed[]`；落库前再校验「结论 ↔ 未归因列表」自洽，矛盾即 400（不落自相矛盾的报告） |
 | 报告未完成就导出 | 半成品外流 | 409 `report_not_ready` |
 
 ## 4. 不变量（可被测试钉住的）
@@ -90,6 +92,7 @@ verified-by: 2026-12-06 V3.0 M0-01：§2 增第 9 条 LabelSpec 内部写/读链
 8. sensitivity 的 `points` 要么为空，要么**完整覆盖计划的所有点**（顺序 = 网格展开顺序）；报告 `completed` ⇔ 父作业落定且所有点 completed。写满后不可变；同网格重试只有同一个父作业。
 9. 滚动相关性：`rolling[]` 按基线名字、窗口起点确定性排序，同输入两次调用逐元素相等；`pass = max_corr < threshold`，`method_version` 随响应回传；有效样本不足必须 `409 insufficient_sample`，不得回落成默认通过。
 10. LabelSpec（V3.0 M0-01）：`content_hash = lower_hex(sha256("tellurion.research.label_spec/v1" + "\n" + canonical))`，且 canonical **不含** `content_hash`；同 `(label_id, version)` 只允许一个 hash（同 hash 幂等、异 hash 冲突），读回 canonical 与登记字节逐字节一致（含进程重启后）。
+11. Batch/Event 差异归因报告（V3.0 M2 T6a）：`report_id` 走既有派生（`run_id=batch_run_id` + `params_hash`（`definition_hash`/`event_run_id`/`tolerance`/归因/`caliber`）+ `input_hash`（两侧指标值））；`report_hash` = 报告体结构体 canonical 的 sha256，对 JSONB 键序重排**不敏感**（同输入两次逐字节相等）；`conclusion=inconclusive` ⇔ `unattributed[]` 非空，**不得**把未归因写成 `consistent`。
 
 > 上述不变量在 `internal/analysis/*_test.go`、`internal/upstream/*_test.go` 与 `internal/httpapi/api_test.go` 里各自有钉住的用例（恒等式、seed 复现、`report_id` 敏感性、`completed` 不可变、503 线码、缺 point fail-closed）；`internal/httpapi/e2e_test.go` 与 `sensitivity_e2e_test.go` 在真库 / 真 orchestration 进程上复验同一组红线。
 
