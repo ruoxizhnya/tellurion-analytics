@@ -151,6 +151,8 @@ const contractsModulePath = "github.com/ruoxizhnya/tellurion-contracts"
 // 除这条之外，任何 contracts 包仍一律红 —— 裁决 ③ 的 DTO owner 口径未变。
 var contractsImportAllowlist = map[string]string{
 	contractsModulePath + "/evidence": "证据载荷（shadow_comparison / oos）的跨仓契约；owner = 证据账本，不是 analysis DTO（§6.4.1）",
+	contractsModulePath + "/research": "V3.0 M0 的 research 纯形状包（LabelSpec 等四对象）；owner = contracts（ADR-053 D1：≥2 使用方），本仓只做 owner 侧策略与存储（§9）",
+	contractsModulePath + "/engine":   "research.LabelSpec 的 FillTiming 词表来自 engine（`same_close` / `next_open`）；只作形状引用，不引入指标算法",
 }
 
 // keysOf 返回白名单里的包路径（排序：报错文案稳定，便于比对）。
@@ -171,7 +173,8 @@ func keysOf(m map[string]string) []string {
 //
 // 本用例守的是触发条件的**反面**：本仓自己一旦 import contracts 的**白名单之外**的包，就说明
 // DTO 的 owner 已经被挪走（或至少开始依赖别处的 DTO）⇒ 触发条件已命中而裁决没跟着改 ⇒ 红。
-// 白名单只有一个条目（`evidence`，见上），它是有裁决记录的窄例外，不是「允许依赖 contracts」。
+// 白名单只有两个条目（`evidence` 与 `research`，见下），它们都是有裁决记录的窄例外，
+// 不是「允许依赖 contracts」。
 //
 // 判据从**源码**推导（go/ast 扫全仓 .go 文件的 import），不是手写清单：手写清单会在有人
 // 新增一条 import 时过期，而那时守卫还是绿的——那正是最糟的假绿。

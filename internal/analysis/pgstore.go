@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -74,7 +75,7 @@ func (p *PG) Ready(ctx context.Context) error {
 	if err := p.pool.Ping(ctx); err != nil {
 		return fmt.Errorf("analysis: ping postgres: %w", err)
 	}
-	for _, table := range []string{"reports", "benchmarks", "sensitivity_runs", "mc_runs", "attribution"} {
+	for _, table := range []string{"reports", "benchmarks", "sensitivity_runs", "mc_runs", "attribution", "label_specs"} {
 		var name *string
 		if err := p.pool.QueryRow(ctx, `SELECT to_regclass($1)::text`, "analysis."+table).Scan(&name); err != nil {
 			return fmt.Errorf("analysis: check table analysis.%s: %w", table, err)
@@ -393,6 +394,70 @@ func (p *PG) GetSensitivity(ctx context.Context, reportID string) (SensitivityRe
 	}
 	if len(pts) > 0 {
 		rec.Points = json.RawMessage(pts)
+	}
+	return rec, nil
+}
+
+const labelSpecColumns = `label_id, version, rtrim(content_hash), canonical,
+	label_type, return_definition_ref, metric_caliber_ref, created_at`
+
+// RegisterLabelSpec 登记不可变版本（M0-01）。
+//
+// 只插不改：`ON CONFLICT DO NOTHING` 后回读既有行——同 hash = no-op，异 hash =
+// ErrLabelSpecConflict。读回而不是信「没插进去就是一样」：唯一键里还有 content_hash
+// 以外的冲突可能，必须按 hash 判同一版本是否同内容。
+func (p *PG) RegisterLabelSpec(ctx context.Context, rec LabelSpecRecord) error {
+	tag, err := p.pool.Exec(ctx,
+		`INSERT INTO analysis.label_specs
+			(label_id, version, content_hash, canonical, label_type,
+			 return_definition_ref, metric_caliber_ref, created_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		 ON CONFLICT (label_id, version) DO NOTHING`,
+		rec.LabelID, rec.Version, rec.ContentHash, rec.Canonical, rec.LabelType,
+		rec.ReturnDefinitionRef, rec.MetricCaliberRef, rec.CreatedAt)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			// content_hash 唯一约束（或并发同键）：按 hash 判「是不是同一份内容」。
+			if existing, getErr := p.GetLabelSpec(ctx, rec.LabelID, rec.Version); getErr == nil {
+				if existing.ContentHash == rec.ContentHash {
+					return nil
+				}
+				return fmt.Errorf("%w: %s/%s already registered as %s",
+					ErrLabelSpecConflict, rec.LabelID, rec.Version, existing.ContentHash)
+			}
+			return fmt.Errorf("%w: content_hash %s is already registered under another label_id/version",
+				ErrLabelSpecConflict, rec.ContentHash)
+		}
+		return fmt.Errorf("analysis: register label spec %s/%s: %w", rec.LabelID, rec.Version, err)
+	}
+	if tag.RowsAffected() > 0 {
+		return nil
+	}
+	existing, err := p.GetLabelSpec(ctx, rec.LabelID, rec.Version)
+	if err != nil {
+		return err
+	}
+	if existing.ContentHash != rec.ContentHash {
+		return fmt.Errorf("%w: %s/%s already registered as %s",
+			ErrLabelSpecConflict, rec.LabelID, rec.Version, existing.ContentHash)
+	}
+	return nil
+}
+
+// GetLabelSpec 读回已登记版本（canonical 原样返回，不做二次解析）。
+func (p *PG) GetLabelSpec(ctx context.Context, labelID, version string) (LabelSpecRecord, error) {
+	var rec LabelSpecRecord
+	err := p.pool.QueryRow(ctx,
+		`SELECT `+labelSpecColumns+`
+		   FROM analysis.label_specs WHERE label_id = $1 AND version = $2`, labelID, version).
+		Scan(&rec.LabelID, &rec.Version, &rec.ContentHash, &rec.Canonical,
+			&rec.LabelType, &rec.ReturnDefinitionRef, &rec.MetricCaliberRef, &rec.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return LabelSpecRecord{}, ErrLabelSpecNotFound
+	}
+	if err != nil {
+		return LabelSpecRecord{}, fmt.Errorf("analysis: get label spec %s/%s: %w", labelID, version, err)
 	}
 	return rec, nil
 }

@@ -1,7 +1,7 @@
 ---
 status: active
-last-verified: 2026-12-04
-verified-by: 2026-12-04 I-V40.P4 / E-V40-2：新增 §8「技能诊断产物 `SkillReport` v1」——schema id `analysis.skill_report` / 版本 `v1`，字段与 fail-closed 判据、owner（本仓）、版本策略与门禁锚点；此前：2026-12-01 B2 前置腿（影子对照证据载荷改用 `tellurion-contracts/evidence`，`v0.18.0`）：新增 §6.4.1「窄例外：证据载荷」——owner 是 orchestration 的证据账本（不是 analysis DTO），白名单只含该包；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§1 correlation 增滚动判定入参 / 响应（`rolling[]` / `max_corr` / `pass` / `method_version`）与口径默认值（窗口 60 / 步长 20 / 最小有效样本 40 / 阈值 0.5），§2 词表新增 `409 insufficient_sample`，§3 写明滚动参数进 `params_hash` 且纯矩阵模式哈希形状不变；此前：2026-11-12 AN-REPORT-CONFLICT-409：§2 词表新增写侧 `409 report_conflict`（同 `report_id` 已 completed 且内容不同），§3 写死「同键同内容 no-op / 异内容 409 不可重试」；2026-11-11 代码-文档对齐审计（kit pin v0.1.4→v0.2.0、R2 owner/形状口径、QT-43 引用改指归档）；2026-11-10 R1 偏差①收口（core K4 三态码 + 本仓按契约 code 映射，§6.1；§2.2 表补 409 两码来源）；2026-11-07 SVC-AN-G4 补五类上游失败（401 / 404 / 409 / 503 / 超时）的本仓返回码与重试口径（§2.2，超时 = 出站 10s context 上界）；2026-11-07 SVC-AN-G1 补 `GET /readyz`（就绪探针：PG + 迁移 + 上游装配，无鉴权不限流）、按身份限流（429 `rate_limited`）、上游 4xx/5xx 映射表（§2.1）、幂等语义写死（§3）与「无列表面」声明（§1）；2026-10-26 H6（R2 owner 落本仓 + 触发条件成文于 §6.4；`service` 服务间角色入策略表，ADR-0004）与 SVC-AN-G0（`GET /healthz`）
+last-verified: 2026-12-06
+verified-by: 2026-12-06 V3.0 M0-01（以设计 `f435309` 为准复核）：新增 §9「LabelSpec owner 内部面」——三条内部端点、canonical/hash（**排除 `content_hash` / `created_at`**）、引用三分型（对象引用 / 版本化外部引用 / 可空外部引用）、闭集与失败码（`unknown_field` / `unknown_enum` / `unknown_ref` / `hash_mismatch` / `label_spec_not_found` / `label_spec_conflict`）；此前：2026-12-04 I-V40.P4 / E-V40-2：新增 §8「技能诊断产物 `SkillReport` v1」——schema id `analysis.skill_report` / 版本 `v1`，字段与 fail-closed 判据、owner（本仓）、版本策略与门禁锚点；此前：2026-12-01 B2 前置腿（影子对照证据载荷改用 `tellurion-contracts/evidence`，`v0.18.0`）：新增 §6.4.1「窄例外：证据载荷」——owner 是 orchestration 的证据账本（不是 analysis DTO），白名单只含该包；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§1 correlation 增滚动判定入参 / 响应（`rolling[]` / `max_corr` / `pass` / `method_version`）与口径默认值（窗口 60 / 步长 20 / 最小有效样本 40 / 阈值 0.5），§2 词表新增 `409 insufficient_sample`，§3 写明滚动参数进 `params_hash` 且纯矩阵模式哈希形状不变；此前：2026-11-12 AN-REPORT-CONFLICT-409：§2 词表新增写侧 `409 report_conflict`（同 `report_id` 已 completed 且内容不同），§3 写死「同键同内容 no-op / 异内容 409 不可重试」；2026-11-11 代码-文档对齐审计（kit pin v0.1.4→v0.2.0、R2 owner/形状口径、QT-43 引用改指归档）；2026-11-10 R1 偏差①收口（core K4 三态码 + 本仓按契约 code 映射，§6.1；§2.2 表补 409 两码来源）；2026-11-07 SVC-AN-G4 补五类上游失败（401 / 404 / 409 / 503 / 超时）的本仓返回码与重试口径（§2.2，超时 = 出站 10s context 上界）；2026-11-07 SVC-AN-G1 补 `GET /readyz`（就绪探针：PG + 迁移 + 上游装配，无鉴权不限流）、按身份限流（429 `rate_limited`）、上游 4xx/5xx 映射表（§2.1）、幂等语义写死（§3）与「无列表面」声明（§1）；2026-10-26 H6（R2 owner 落本仓 + 触发条件成文于 §6.4；`service` 服务间角色入策略表，ADR-0004）与 SVC-AN-G0（`GET /healthz`）
 ---
 
 # API Schema — tellurion-analytics
@@ -32,13 +32,18 @@ verified-by: 2026-12-04 I-V40.P4 / E-V40-2：新增 §8「技能诊断产物 `Sk
 | POST | `/api/analysis/walkforward-report` | `{parent_job_id}` → **同步**产出 WFA 报告：读编排父记录 → 逐腿结果 → core 聚合 → 落内容寻址 → 回填父记录坐标；响应追加 `report_ref` / `report_hash`（v2 V-27.P3） |
 | GET | `/api/analysis/reports/{id}` | 报告（JSON / HTML） |
 | GET | `/api/analysis/reports/{id}/export?format=html\|csv` | 导出（**pdf 已裁为非目标**，见 `ARCHITECTURE.md` §9.7 R5） |
+| POST | `/internal/research/labels` | **内部写面**（V3.0 M0-01）：登记不可变 `LabelSpec` 版本，`{...label_spec, content_hash}` → 读回形状 + `created_at`；hash 由服务端重算（§9） |
+| GET | `/internal/research/labels/{id}/{version}` | **内部读面**：按 `(label_id, version)` 读回已登记版本；不解析「最新版本」 |
+| GET | `/internal/research/labels/{id}/{version}/caliber` | **口径引用读面**：只回 `return_definition_ref` / `metric_caliber_ref` / `primary_metrics`，**不重算指标** |
+
+> **两段端点面（2026-12-06，V3.0 M0-01）**：前 9 条是**对外分析面**；末尾 3 条是 **M0 的 LabelSpec owner 内部面**（orchestration / agent 的服务间调用），不在跨仓公开承诺里，但同样过鉴权闸与按身份限流。契约正文见 §9。
 
 > **进程探针（2026-10-26，SVC-AN-G0）**：`GET /healthz` 返回 `200 text/plain "ok"`，挂在 `internal/httpapi` 之外、**不经鉴权**（探针必须无凭证可用）。
 > 它只表示进程在监听，**不**表示上游已接线——上游缺失仍是端点级 `503 dependency_unavailable`。Dockerfile / compose 的 `HEALTHCHECK` 消费它。
-> 因此上表仍是**9 个分析端点**的契约面；`/healthz` 是部署面，不参与角色策略表。
+> 因此上表仍是**9 个分析端点**的契约面（外加 M0 的 3 条内部面）；`/healthz` 是部署面，不参与角色策略表。
 
-> **就绪探针（2026-11-07，SVC-AN-G1）**：`GET /readyz` 回答「能不能出报告」，与 `/healthz` 的「进程活着」分工固定：
-> ① PG 池可连；② `analysis.*` 五张表（reports / benchmarks / sensitivity_runs / mc_runs / attribution）已迁移；③ 四个上游端口（results / benchmarks / holdings / factors / queue）装齐。
+> **就绪探针（2026-11-07，SVC-AN-G1；2026-12-06 扩表）**：`GET /readyz` 回答「能不能出报告」，与 `/healthz` 的「进程活着」分工固定：
+> ① PG 池可连；② `analysis.*` 六张表（reports / benchmarks / sensitivity_runs / mc_runs / attribution / **label_specs**）已迁移；③ 四个上游端口（results / benchmarks / holdings / factors / queue）装齐。
 > 任一不满足 → `503`，响应体 `{"status":"not_ready","store":"postgres|memory|unwired","missing":[...],"error":"..."}` **点名缺什么**；三者齐 → `200 {"status":"ready","store":"postgres"}`。
 > `store=memory`（未配 `-dsn`）恒 `503`——结果不落 `analysis.*`，进程活着不等于能出报告。`/readyz` 与 `/healthz` 一样直接挂载、**不经鉴权与限流**。
 
@@ -108,6 +113,13 @@ verified-by: 2026-12-04 I-V40.P4 / E-V40-2：新增 §8「技能诊断产物 `Sk
 | 写侧不可变冲突（同 `report_id` 已 `completed` 且内容不同） | 409 `report_conflict` | **不可重试**：同键同内容仍是 no-op（§3），异内容才冲突；不回落 500 |
 | 依赖端口未配置 / 未接线（QT-44 队列；或部署未给上游 URL） | 503 `dependency_unavailable` | **不降级**：不伪造结果、不返回空报告、不回落别的数据源；补齐配置或接线后重试 |
 | 超过按身份限流（默认 50 rps / burst 200） | 429 `rate_limited` + `Retry-After: 1` | 退避重试。**鉴权先于限流**：无凭证恒 401、越权恒 403，不会被 429 掩盖。✅ 8 端点（2026-11-07，SVC-AN-G1）；探针 `/healthz`、`/readyz` 豁免 |
+| LabelSpec 请求体含未声明字段（M0-01） | 400 `unknown_field` | 修请求：字段名点名。**不**静默忽略（忽略等于让拼错的字段变成「用了默认值」） |
+| LabelSpec 枚举越界（`label_type` / `signal_time` / `execution_time` / `label_window` / `registration_mode` / `evidence_eligibility` / `primary_metrics` / `version`） | 400 `unknown_enum` | 修请求：错误点名越界值与允许集合 |
+| LabelSpec 的版本化外部引用本仓不认识（`return_definition_ref` / `metric_caliber_ref`，设计 §3.4） | 400 `unknown_ref` | 修请求：两处引用各有闭集（`return_definition_ref` 只有 `core.walkforward.metrics/v1`；`metric_caliber_ref` 见 §9）；本仓不复制算法，也不猜口径 |
+| LabelSpec 的 `content_hash` 缺失 / 非 64 位小写 hex / 与重算值不一致 | 400 `hash_mismatch` | 修请求：canonical 字节改了就必须重算 hash；服务端**不**代填、**不**信任自报值 |
+| LabelSpec 其余形状不合格（缺字段 / 非正整数 / 数组未升序 / 口径非版本化引用） | 400 `invalid_params` | 修请求：错误点名缺项 |
+| LabelSpec 版本不存在 | 404 `label_spec_not_found` | 不重试；**不**回退「最新版本」 |
+| LabelSpec 同 `(label_id, version)` 已登记且 hash 不同 | 409 `label_spec_conflict` | **不可重试**：登记即冻结，改内容 = 新版本号；同键同内容仍是 no-op |
 
 **原则**：宁可报错，也不产出一份"看起来正常"的错误报告。`invalid` / `failed` / `incomplete` 三者**分开报**——它们对调用方的处置完全不同（换 run / 修上游 / 等数据）。`503` 是**部署态**问题（代码在、依赖没接），与业务错误分开，调用方应重试或联系运维，**不应**把它当"该 run 没数据"。
 
@@ -323,7 +335,9 @@ verified-by: 2026-12-04 I-V40.P4 / E-V40-2：新增 §8「技能诊断产物 `Sk
   `metrics_total > 0` 且 `metrics_failed ∈ [0, total]`、`basis` 二值 —— 这些判据只住在
   contracts，本仓构造完调 `Validate` 自检，不再复制第二份。
 - **判据**（`TestUpstreamContractOwnerStaysLocal`）：白名单只含
-  `github.com/ruoxizhnya/tellurion-contracts/evidence`；任何**其它** contracts 包仍一律红。
+  `github.com/ruoxizhnya/tellurion-contracts/evidence`、`.../research`（V3.0 M0 的
+  `LabelSpec` 等四对象纯形状包，ADR-053 D1 认定 ≥2 使用方 ⇒ owner = contracts）与其依赖的
+  `.../engine`（`FillTiming` 词表）；任何**其它** contracts 包仍一律红。
   放宽白名单必须先改本节与裁决记录。
 
 ## 7. 鉴权现状登记（2026-10-26）
@@ -378,3 +392,51 @@ verified-by: 2026-12-04 I-V40.P4 / E-V40-2：新增 §8「技能诊断产物 `Sk
 **边界**：`Validate()` 通过只说明**产物形状合格**，**不证明**某次技能已真实执行、更不证明输出正确；执行真实性归执行器回执，结论归证据账本。
 
 **可执行锚点**：`TestSkillReportSchema`（`go test ./internal/analysis -run TestSkillReportSchema -v`）逐条钉住拒绝条件；`internal/repoguard` 的 `TestV2Evidence` **真实读取** `reports/v2/E-V40-2/report.md`，把报告里的 golden JSON 样本解成 `analysis.SkillReport` 后调生产 `Validate`（不是只检查目录存在，也不是 `-run` 零匹配）。
+
+## 9. `LabelSpec` owner 内部面（2026-12-06，V3.0 M0-01）
+
+> 设计：`tellurion-docs:docs/design/v3-0-m0-implementation-design.md` §2.3 / §3 / §4.3 / §7.3。
+> 这不是对外分析端点：它是 **orchestration / agent 在冻结研究协议时写、之后读回**的服务间面。
+> **形状归属**：设计 §8 顺序 0 把 `research` 纯形状包归 `tellurion-contracts`；该包**尚未发版**（2026-12-06 实测 contracts worktree 无 `research/` 目录），所以今天的 wire 形状是本仓 `internal/analysis/labelspec.go` 的**过渡期本地镜像**（字段序 / 词表 / canonical 与设计一致）。contracts tag 发布后按 §10.1 机械迁移：只换类型 owner，校验语义逐字保留。**本仓不 import 未发布包、不提交 replace / go.work。**
+
+**`LabelSpec` v1 字段**（顺序即 canonical 顺序）：
+
+| 字段 | 取值 | 必填 | 说明 |
+|---|---|---|---|
+| `label_id` / `version` | `[a-z0-9][a-z0-9._-]{2,63}` / `v1` | 是 | 版本化身份；M0 只接受 `v1` |
+| `label_type` | `rule_strategy_evaluation` | 是 | **评估标签**，不是训练标签 |
+| `return_definition_ref` | `core.walkforward.metrics/v1` / `ashare-metric-v1` | 是 | 引用 core 收益口径；闭集，**不复制算法** |
+| `metric_caliber_ref` | 版本化引用（以 `vN` 结尾） | 是 | 显式主指标口径版本 |
+| `primary_metrics` | `avg_test_sharpe` / `avg_test_return` / `avg_degradation` / `overall_pass` 的升序非空子集 | 是 | 由 core 的 WFA 聚合口径解释 |
+| `benchmark_ref` | 版本化引用或 `null` | 是 | `null` = 无基准（不猜）；非 null 必须带版本（`csi300-v1` 合法，裸 `csi300` / 空串拒绝） |
+| `prediction_horizon_days` / `holding_horizon_days` | 正整数 | 是 | 与协议一致 |
+| `signal_time` / `execution_time` | `same_close` / `next_open` | 是 | 复用引擎成交时点词表（与 contracts `research` 同源），不新增 `close` 等未登记值 |
+| `label_window` | `train_test_fold` | 是 | M0 语义：逐折 test 窗 |
+| `suspension_policy` / `delisting_policy` / `tradability_policy` / `cost_treatment` / `overlap_policy` | 非空文本 | 是 | 规则 / 口径引用；M0 无训练标签也要写明重叠处理 |
+| `registration_mode` | `retrospective_replay` | 是 | M0 只允许事后协议化重放 |
+| `evidence_eligibility` | `research_only` | 是 | 不具备 champion 资格 |
+| `content_hash` | 64 位小写 hex | 是 | **派生值**：`lower_hex(sha256("tellurion.research.label_spec/v1" + "\n" + canonical))` |
+
+**canonical 规则**（设计 `f435309` §3.2，**实现 owner = contracts `research` v0.25.1**）：UTF-8 无 BOM、只 `\n`、字段按契约声明顺序、无 HTML 转义、无尾随换行、整数不带科学计数法、数组升序；`content_hash` 与 `created_at` **不参与** canonical。本仓 `LabelSpec.Canonical()` / `ComputeHash()` 直接委托 `research.LabelSpec.CanonicalBytes()` / `Hash()`，不再自写第二份编码。`TestLabelSpecHashExcludesServerFields` 钉住排除规则，`TestLabelSpecCrossRepoGolden` 与 contracts 的 golden 逐字节比对。
+
+**引用三分型**（设计 §2 / §3.4）：
+
+| 类型 | 本字段 | 校验 |
+|---|---|---|
+| 版本化外部引用（core owner） | `return_definition_ref` / `benchmark_ref`（非 null 时） | 形状与取值由 contracts `research` 校验（`.../vN` 或 `...-vN`）；`return_definition_ref` 另须在本仓登记闭集内（`ashare-metric-v1` / `core.walkforward.metrics/v1`），越界 ⇒ `400 unknown_ref` |
+| 版本化外部引用（本仓 owner） | `metric_caliber_ref` | 形状须满足 contracts 版本化引用（**不接受** `wfa.oos.v1` 这类 `....vN`），且在 in-repo 闭集内（当前 `core.walkforward.metric_caliber/v1`）；不认识 ⇒ `400 unknown_ref` |
+| 可空外部引用 | `benchmark_ref` | `null` = 无基准（合法）；空串 / 空白串一律拒绝（本仓 owner 文案）；非 null 的版本形状由 contracts 校验 |
+
+`return_definition_ref` 闭集 = `ashare-metric-v1` / `core.walkforward.metrics/v1`；`metric_caliber_ref` 闭集 = `core.walkforward.metric_caliber/v1`。本仓 v2 既有口径 id（`wfa.oos.v1` / `wfa.diff.v1`）形状不合契约，**不能**直接用作 LabelSpec caliber；需要时按契约形状重新登记（如 `wfa.oos/v1`）。
+
+**小数与时间归一（设计 §3.2 规则 4 / 6）**：canonical 要求十进制定点 ≤6 位小数、去尾零、禁 `+` / 禁 `-0`，时间只允许 `YYYY-MM-DD` 或秒级 `Z` 结尾的 RFC3339。**M0 的 v1 `LabelSpec` 不含小数与时间字段**（`benchmark_ref` 是代码不是时点、没有 `created_at` 的 wire 字段），所以这两条规则今天不需要归一器；一旦加入这类字段必须**升 `schema_version`** 并先实现归一，不得就地放宽。`TestLabelSpecHashExcludesServerFields` 与 golden 用例共同钉住现状。
+
+**端点语义**：
+
+- `POST /internal/research/labels`：严格解码（`DisallowUnknownFields`）→ 形状 / 词表 / 引用 / hash 全校验 → 只插不改。同键同内容 = no-op（幂等，返回同一 `created_at`）；同键异内容 = `409 label_spec_conflict`。
+- `GET /internal/research/labels/{id}/{version}`：读回 `canonical` 解出的 wire 形状 + `created_at`；不存在 `404 label_spec_not_found`。
+- `GET /internal/research/labels/{id}/{version}/caliber`：只回 `return_definition_ref` / `metric_caliber_ref` / `primary_metrics` / `content_hash`，**不出现任何指标数值**（本仓不重算 core 指标）。
+
+**明确不做**：标签生成、训练/验证切分、purge/embargo 计算、模型训练；也不接管 core 指标。`purge/embargo` 是协议字段（orchestration），不在本仓。
+
+**可执行锚点**：`TestLabelSpecRegister` / `TestLabelSpecUnknownReturnDefinition` / `TestLabelSpecHashMismatch` / `TestRestartRead`（PG）；wire 层 `TestLabelSpecWireErrors`、`TestLabelSpecPostIsIdempotent`。**跨仓对齐**：`TestLabelSpecCrossRepoGolden` 用 contracts `research/golden_test.go` 的 LabelSpec golden 夹具验证 canonical 与 hash **逐字节**一致（2026-12-06 实测通过）——不 import 未发布包，但两边的 hash 语义相同，tag 发布后切类型不致既有登记字节失配。证据在 `reports/v3/M0-01/`。

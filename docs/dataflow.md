@@ -1,7 +1,7 @@
 ---
 status: active
-last-verified: 2026-11-30
-verified-by: 2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：correlation 链路补滚动判定（`max_corr` / `pass` / `method_version`，样本不足 409 `insufficient_sample`），§4 增第 9 条不变量；此前：2026-11-10 R1 偏差①收口（读取边 `ResultReader` 按 core K4 契约 code 映射三态；失败模式表「还在跑 / 引擎故障」行改 409）；SVC-AN-G4（读取边补出站 10s 上界 + 五类失败口径指针 §2.2）；R1 换面（读取边 `ResultReader` = core 持久读面）
+last-verified: 2026-12-06
+verified-by: 2026-12-06 V3.0 M0-01：§2 增第 9 条 LabelSpec 内部写/读链路（canonical TEXT + hash、只插不改、`/caliber` 只回引用），§4 增不变量 10（hash 覆盖 canonical 且不含自身、同版本单 hash、重启后逐字节一致）；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：correlation 链路补滚动判定（`max_corr` / `pass` / `method_version`，样本不足 409 `insufficient_sample`），§4 增第 9 条不变量；此前：2026-11-10 R1 偏差①收口（读取边 `ResultReader` 按 core K4 契约 code 映射三态；失败模式表「还在跑 / 引擎故障」行改 409）；SVC-AN-G4（读取边补出站 10s 上界 + 五类失败口径指针 §2.2）；R1 换面（读取边 `ResultReader` = core 持久读面）
 ---
 
 # Dataflow — tellurion-analytics
@@ -40,6 +40,7 @@ verified-by: 2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：correlation 链�
 6. `POST /api/analysis/correlation {run_ids[]}` → 逐个拉结果 → 对齐截断 → Pearson 矩阵 → 落报告（**不返回部分矩阵**）；带 `baseline_run_ids` / `candidate_run_id` 时再加滚动窗口（步长 20，最小有效样本 40）→ `max_corr` / `pass` / `method_version`（P1c 机器证据，样本不足 `409 insufficient_sample`）
 7. `POST /api/analysis/walkforward-report {parent_job_id}`（V-27.P3 报告出口，**显式同步**）→ 读编排父记录（`GET /api/runs/parents/{id}`，只消费 `summary.Windows` 的 run 坐标与结论）→ 逐腿读 run 结果（四值原样）→ 调 core `POST /api/walkforward/metrics` 拿唯一口径的汇总 → 组装报告落 `analysis.reports`（`analysis_type='walkforward'`）→ `PATCH /api/runs/parents/{id}/report` 回填 `report_ref` / `report_hash`。判据：父作业未终态、汇总缺窗、任窗 `pending`/`invalid`/`failed` 一律拒绝并点名折号；写回同值 200、异值 409 `report_conflict`（不重试、不覆盖）
 8. `GET /api/analysis/reports/{id}` → 读报告；导出走 `/export?format=html|csv`（确定性渲染）
+9. `POST /internal/research/labels`（V3.0 M0-01，**服务间内部面**）→ 严格解码（拒未知字段）→ 形状 / 词表 / 收益口径闭集 / `content_hash` 重算 → 落 `analysis.label_specs`（canonical TEXT + hash，只插不改）。同 `(label_id, version)` 同 hash = no-op，异 hash = `409 label_spec_conflict`；`GET /internal/research/labels/{id}/{version}` 按版本身份读回（不回退最新版本），`/caliber` 只回引用、**不重算指标**。本仓不生成标签、不切分、不训练。
 
 **读取边（`internal/upstream`）**
 
@@ -88,6 +89,7 @@ verified-by: 2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：correlation 链�
 7. 未接线端口不会产出任何报告（失败只返回错误，不落行）。
 8. sensitivity 的 `points` 要么为空，要么**完整覆盖计划的所有点**（顺序 = 网格展开顺序）；报告 `completed` ⇔ 父作业落定且所有点 completed。写满后不可变；同网格重试只有同一个父作业。
 9. 滚动相关性：`rolling[]` 按基线名字、窗口起点确定性排序，同输入两次调用逐元素相等；`pass = max_corr < threshold`，`method_version` 随响应回传；有效样本不足必须 `409 insufficient_sample`，不得回落成默认通过。
+10. LabelSpec（V3.0 M0-01）：`content_hash = lower_hex(sha256("tellurion.research.label_spec/v1" + "\n" + canonical))`，且 canonical **不含** `content_hash`；同 `(label_id, version)` 只允许一个 hash（同 hash 幂等、异 hash 冲突），读回 canonical 与登记字节逐字节一致（含进程重启后）。
 
 > 上述不变量在 `internal/analysis/*_test.go`、`internal/upstream/*_test.go` 与 `internal/httpapi/api_test.go` 里各自有钉住的用例（恒等式、seed 复现、`report_id` 敏感性、`completed` 不可变、503 线码、缺 point fail-closed）；`internal/httpapi/e2e_test.go` 与 `sensitivity_e2e_test.go` 在真库 / 真 orchestration 进程上复验同一组红线。
 

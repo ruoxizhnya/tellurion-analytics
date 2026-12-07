@@ -10,7 +10,8 @@ import kithttp "github.com/ruoxizhnya/tellurion-kit/auth/httpadapter"
 //
 // service 档（裁-17）：`service` 是**服务间**角色（core 代机器调本仓时用），不是
 // 「比 admin 低一档」的人角色——它与人角色**正交**，只在本仓「分析服务」这一条
-// 服务间链路上开：本仓 9 条端点**全部**是分析计算 / 报告读取，**没有任何**审批、
+// 服务间链路上开：本仓 12 条端点（9 条分析面 + 3 条 M0 LabelSpec 内部面）**全部**
+// 是分析计算 / 报告读取 / 研究产物登记与读回，**没有任何**审批、
 // 留痕、配置或交易端点（对比 risk 的 `/audit` + `approve` + `breakers`、core 的
 // `/api/execution/orders`），所以不存在「机器凭证代劳人的责任动作」这条风险。
 //
@@ -32,6 +33,12 @@ var analyticsPolicy = kithttp.MustNewPolicy(map[string]kithttp.Rule{
 
 	"GET /api/analysis/reports/{id}":        {Roles: []string{"viewer", "trader", "admin", "service"}},
 	"GET /api/analysis/reports/{id}/export": {Roles: []string{"viewer", "trader", "admin", "service"}},
+
+	// V3.0 M0-01：LabelSpec owner 纵切（设计 §7.3）。写面与读面沿用同一档位：
+	// 登记 = 服务间写（orchestration 在协议冻结时写），读回 = 服务间 / 人读。
+	"POST /internal/research/labels":                       {Roles: []string{"trader", "admin", "service"}},
+	"GET /internal/research/labels/{id}/{version}":         {Roles: []string{"viewer", "trader", "admin", "service"}},
+	"GET /internal/research/labels/{id}/{version}/caliber": {Roles: []string{"viewer", "trader", "admin", "service"}},
 })
 
 // PolicyEntries 返回策略表副本，供守卫测试与路由表双向对拍。

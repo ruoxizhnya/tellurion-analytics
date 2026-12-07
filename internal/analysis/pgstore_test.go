@@ -328,3 +328,127 @@ func TestPGSensitivityBackfill(t *testing.T) {
 		t.Fatalf("want ErrReportConflict on points rewrite, got %v", err)
 	}
 }
+
+// TestRestartRead 是 V3.0 M0-01 的 PG 迁移 / 重启读腿：登记 → 关闭连接池 →
+// 重开（模拟进程重启）→ 迁移幂等重放 → 读回 canonical 与 hash 逐字节一致。
+func TestRestartRead(t *testing.T) {
+	dsn := os.Getenv("ANALYTICS_TEST_DSN")
+	if dsn == "" {
+		t.Skip("ANALYTICS_TEST_DSN is not set; skipping PostgreSQL restart read test")
+	}
+	ctx := context.Background()
+
+	first, err := OpenPG(ctx, dsn)
+	if err != nil {
+		t.Fatalf("OpenPG(first): %v", err)
+	}
+	if err := first.Migrate(ctx); err != nil {
+		first.Close()
+		t.Fatalf("Migrate(first): %v", err)
+	}
+	spec := labelSpecFixture(t)
+	spec.LabelID = "label-restart-" + pgSuffix
+	if len(spec.LabelID) > 64 {
+		spec.LabelID = spec.LabelID[:64]
+	}
+	hash, err := spec.ComputeHash()
+	if err != nil {
+		first.Close()
+		t.Fatalf("ComputeHash: %v", err)
+	}
+	spec.ContentHash = hash
+	rec, err := spec.ToRecord(time.Now())
+	if err != nil {
+		first.Close()
+		t.Fatalf("ToRecord: %v", err)
+	}
+	if err := first.RegisterLabelSpec(ctx, rec); err != nil {
+		first.Close()
+		t.Fatalf("RegisterLabelSpec: %v", err)
+	}
+	first.Close()
+
+	second, err := OpenPG(ctx, dsn)
+	if err != nil {
+		t.Fatalf("OpenPG(second): %v", err)
+	}
+	defer second.Close()
+	if err := second.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate(second): %v", err)
+	}
+
+	got, err := second.GetLabelSpec(ctx, rec.LabelID, rec.Version)
+	if err != nil {
+		t.Fatalf("GetLabelSpec after restart: %v", err)
+	}
+	if got.ContentHash != rec.ContentHash {
+		t.Fatalf("content_hash drifted across restart: %q -> %q", rec.ContentHash, got.ContentHash)
+	}
+	if got.Canonical != rec.Canonical {
+		t.Fatalf("canonical TEXT drifted across restart:\n got %s\nwant %s", got.Canonical, rec.Canonical)
+	}
+	readBack, err := got.Spec()
+	if err != nil {
+		t.Fatalf("Spec(): %v", err)
+	}
+	if err := readBack.Validate(); err != nil {
+		t.Fatalf("read-back spec no longer validates after restart: %v", err)
+	}
+}
+
+// TestPGLabelSpecImmutable 钉住「只插不改」：同键异 hash 在 PG 上也必须是
+// ErrLabelSpecConflict，而不是静默覆盖或 500。
+func TestPGLabelSpecImmutable(t *testing.T) {
+	pg := openTestPG(t)
+	ctx := context.Background()
+	spec := labelSpecFixture(t)
+	spec.LabelID = "label-immutable-" + pgSuffix
+	hash, err := spec.ComputeHash()
+	if err != nil {
+		t.Fatalf("ComputeHash: %v", err)
+	}
+	spec.ContentHash = hash
+	rec, err := spec.ToRecord(time.Now())
+	if err != nil {
+		t.Fatalf("ToRecord: %v", err)
+	}
+	if err := pg.RegisterLabelSpec(ctx, rec); err != nil {
+		t.Fatalf("RegisterLabelSpec: %v", err)
+	}
+	// 同键同内容 = 幂等 no-op。
+	if err := pg.RegisterLabelSpec(ctx, rec); err != nil {
+		t.Fatalf("idempotent re-register must be no-op: %v", err)
+	}
+	changed := spec
+	changed.HoldingHorizonDays = 20
+	hash, err = changed.ComputeHash()
+	if err != nil {
+		t.Fatalf("ComputeHash: %v", err)
+	}
+	changed.ContentHash = hash
+	changedRec, err := changed.ToRecord(time.Now())
+	if err != nil {
+		t.Fatalf("ToRecord(changed): %v", err)
+	}
+	if err := pg.RegisterLabelSpec(ctx, changedRec); !errors.Is(err, ErrLabelSpecConflict) {
+		t.Fatalf("changed content under same version must conflict in PG, got %v", err)
+	}
+	// 库里留下的仍是原 hash。
+	stored, err := pg.GetLabelSpec(ctx, rec.LabelID, rec.Version)
+	if err != nil {
+		t.Fatalf("GetLabelSpec: %v", err)
+	}
+	if stored.ContentHash != rec.ContentHash {
+		t.Fatalf("row was overwritten: %q != %q", stored.ContentHash, rec.ContentHash)
+	}
+	// 版本 CHECK 兜底：绕过 Go 侧直接插 v2 必须被库拒（存在性即可证约束已建）。
+	var exists bool
+	if err := pg.pool.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'label_specs_version_check')`).
+		Scan(&exists); err != nil {
+		t.Fatalf("query constraint: %v", err)
+	}
+	if !exists {
+		t.Fatal("label_specs version CHECK constraint is missing after migration")
+	}
+}

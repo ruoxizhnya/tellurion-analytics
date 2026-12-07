@@ -1,0 +1,94 @@
+# M0-01 破坏验证日志（LabelSpec owner 纵切，contracts `v0.25.1` 落地后重跑）
+
+依据：设计 `f435309` §9.1 analytics 行（`TestLabelSpecRegister` / `TestLabelSpecUnknownReturnDefinition` /
+`TestLabelSpecHashMismatch` / `TestRestartRead`）与协调单要求（未知字段 / hash / 缺口径）。
+v0.25.1 起 canonical / hash / 形状的唯一实现在 `tellurion-contracts/research`；本仓只保留
+owner 侧策略（口径闭集、错误哨兵、PG 存储），因此破坏刀打在**本仓策略层**，验证「策略被删后确实红」。
+
+纪律：改坏 → 跑 → **逐字节还原** → 复绿；破坏在临时副本 `%TEMP%\wt-m0-final` 里做，
+共享工作树只留终态。
+
+- 文件 A：`internal/analysis/labelspec.go`，基线 SHA256 `DC0303A3942D01279A2F4698A2339295C63B37EE4138CF3DCEBA64BAFF14F411`
+- 文件 B：`internal/httpapi/api.go`，基线 SHA256 `CCB9D5857F046D61C2EA30AF743FEC7591D78C740A9BFF755BA9AFF90B9D3FB5`
+
+## 破坏 1：删「未知 return_definition_ref 拒绝」
+
+```
+$ go test ./internal/analysis -run TestLabelSpecUnknownReturnDefinition -count=1
+--- FAIL: TestLabelSpecUnknownReturnDefinition (0.00s)
+    labelspec_test.go:158: unknown return definition must be rejected with the typed sentinel, got <nil>
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.069s
+FAIL
+EXIT=1
+```
+
+还原后 SHA256 `DC0303A3…14F411`（逐字节），`TestLabelSpec*` 复绿（`ok … 0.072s`，EXIT=0）。
+
+## 破坏 2：删「content_hash 重算比对」
+
+```
+$ go test ./internal/analysis -run TestLabelSpecHashMismatch -count=1
+--- FAIL: TestLabelSpecHashMismatch (0.00s)
+    --- FAIL: TestLabelSpecHashMismatch/tampered_canonical_without_rehash (0.00s)
+        labelspec_test.go:290: tampered canonical without rehash: want ErrLabelSpecHashMismatch, got <nil>
+    labelspec_test.go:299: register must reject hash mismatch, got <nil>
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.072s
+FAIL
+EXIT=1
+```
+
+## 破坏 3：删「metric_caliber_ref 闭集」
+
+```
+$ go test ./internal/analysis -run TestLabelSpecUnknownMetricCaliber -count=1
+--- FAIL: TestLabelSpecUnknownMetricCaliber (0.00s)
+        labelspec_test.go:177: wfa.unknown.v1: want unknown metric caliber wrapping unknown ref, got label spec invalid: research spec is invalid: metric_caliber_ref="wfa.unknown.v1" 不是版本化引用（期望形如 core.walkforward.metrics/v1）
+    --- FAIL: TestLabelSpecUnknownMetricCaliber/core.walkforward.metrics/v1 (0.00s)
+        labelspec_test.go:177: core.walkforward.metrics/v1: want unknown metric caliber wrapping unknown ref, got label spec hash mismatch: submitted …, recomputed …
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.069s
+FAIL
+EXIT=1
+```
+
+（第二行说明：闭集被删后，只要形状合法就能落库 —— 正是 `unknown_ref` 要挡的那一类，
+所以必须红。）
+
+## 破坏 4：删「空 benchmark_ref 拒绝」
+
+```
+$ go test ./internal/analysis -run 'TestLabelSpecNullableBenchmarkRef|TestLabelSpecStrictValidation' -count=1
+    --- FAIL: TestLabelSpecStrictValidation (0.00s)
+        --- FAIL: TestLabelSpecStrictValidation/empty_benchmark_ref (0.00s)
+            labelspec_test.go:383: empty benchmark ref: error does not name the problem "benchmark_ref must be null or a versioned reference": label spec invalid: research spec is invalid: benchmark_ref 必填
+FAIL
+FAIL	tellurion-analytics/internal/analysis	0.078s
+FAIL
+EXIT=1
+```
+
+（contracts 兜底仍会拒，但本仓专属文案消失 ⇒ 用例红：这正是「owner 侧策略不能靠兜底蒙混」。）
+
+## 破坏 5：删严格解码的 `DisallowUnknownFields`
+
+```
+$ go test ./internal/httpapi -run TestLabelSpecWireErrors -count=1
+--- FAIL: TestLabelSpecWireErrors (0.01s)
+    --- FAIL: TestLabelSpecWireErrors/unknown_field (0.00s)
+        labelspec_test.go:131: got 200 map[benchmark_ref:csi300-v1 content_hash:232fda59… …], want 400 unknown_field
+FAIL
+FAIL	tellurion-analytics/internal/httpapi	0.068s
+FAIL
+EXIT=1
+```
+
+改坏后 B = `EC0BB0A266CD97E9B81ADC99E6EA69A5766DC4B0BBB8B0C3C99B93507AF0553C`；
+还原后 B = `CCB9D5857F046D61C2EA30AF743FEC7591D78C740A9BFF755BA9AFF90B9D3FB5`（逐字节一致），
+`go test ./internal/httpapi -run TestLabelSpec` 复绿（`ok … 0.067s`，EXIT=0）。
+
+## 边界
+
+五刀只证明「本仓策略层的拒绝能失败」；canonical/hash 的算法正确性由 contracts 的 golden 与
+`TestLabelSpecCrossRepoGolden` 共同钉住。不证明跨仓协议重放（归 orchestration）。

@@ -1,15 +1,15 @@
 ---
 status: active
-last-verified: 2026-11-11
-verified-by: 2026-11-11 代码-文档对齐审计（§4 core 迁移口径纠偏：本仓 DDL 唯一真相是 `internal/analysis/ddl.go`）；SVC-AN-G4（`docs/runbook.md` §6 把 §1.1 的报告体生命周期与 90 天保留期落成运维口径，数值不变）；SVC-AN-G2（写者 / 读者 / 生命周期成文 + benchmarks 处置 + 保留期 90 天；迁移重放与跨 schema 写护栏见 `internal/analysis/g2_replay_test.go` / `g2_schema_write_guard_test.go`）
+last-verified: 2026-12-06
+verified-by: 2026-12-06 V3.0 M0-01（LabelSpec owner 纵切）：§1 增 `analysis.label_specs`（不可变版本表，canonical TEXT + content_hash，只插不改）与 §1.1 写者 / 读者 / 生命周期；此前：2026-11-11（§4 core 迁移口径纠偏：本仓 DDL 唯一真相是 `internal/analysis/ddl.go`）；SVC-AN-G4（`docs/runbook.md` §6 把 §1.1 的报告体生命周期与 90 天保留期落成运维口径，数值不变）；SVC-AN-G2（写者 / 读者 / 生命周期成文 + benchmarks 处置 + 保留期 90 天；迁移重放与跨 schema 写护栏见 `internal/analysis/g2_replay_test.go` / `g2_schema_write_guard_test.go`）
 ---
 
 # DB Schema — tellurion-analytics
 
-> **所有权声明**：本仓**拥有 `analysis` schema 的 DDL**：报表、基准登记、敏感性、蒙特卡洛批次、归因结果。是这组表的唯一写者。
+> **所有权声明**：本仓**拥有 `analysis` schema 的 DDL**：报表、基准登记、敏感性、蒙特卡洛批次、归因结果、**不可变 LabelSpec 版本**（V3.0 M0-01）。是这组表的唯一写者。
 > 上级依据：`tellurion:docs/design/qt-decoupling/data-service-contract-and-ownership.md` §1 —— **DDL 只有一个 owner**，同一个 PG 实例、每服务一个 schema，将来拆库是"按 schema 搬走"而不是重写。
 > 本文件是本仓表结构的**唯一真相源**：代码里的建表语句与它不一致时，**改代码**；要改表结构，先改本文件（结构级变更还要立 ADR）。
-> **现状（2026-10-24）**：5 张表的 DDL + `reports_completed_immutable` 触发器在 `internal/analysis/ddl.go`；`PG.Migrate` 在进程启动时单事务按序执行（`cmd/analyticsservice` 的 `-dsn` 有值时）。下表是 DDL 的逐字对表，不是"计划"。
+> **现状（2026-12-06）**：6 张表的 DDL + `reports_completed_immutable` 触发器在 `internal/analysis/ddl.go`；`PG.Migrate` 在进程启动时单事务按序执行（`cmd/analyticsservice` 的 `-dsn` 有值时）。下表是 DDL 的逐字对表，不是"计划"。
 
 ## 1. 归属表
 
@@ -22,6 +22,7 @@ verified-by: 2026-11-11 代码-文档对齐审计（§4 core 迁移口径纠偏�
 | `analysis.sensitivity_runs` | `report_id` → `analysis.reports` | `run_id`、`grid JSONB NOT NULL`、`points JSONB`（逐点结果，可空直到有结果）、`parent_job_id TEXT NOT NULL DEFAULT ''`（X5b 父作业，2026-10-25 加，`ALTER … ADD COLUMN IF NOT EXISTS`） | PG 已接线（提交落行 + 逐点回填已实现） |
 | `analysis.mc_runs` | `report_id` → `analysis.reports` | **`seed BIGINT NOT NULL`**、`n INTEGER CHECK (n>0)`、`method`（CHECK bootstrap/shuffle）、`input_hash CHAR(64)`、`summary JSONB NOT NULL` | PG 已接线（写入已实现） |
 | `analysis.attribution` | `report_id` → `analysis.reports` | `method`（CHECK brinson/factor）、`contributions JSONB NOT NULL`、**`residual DOUBLE PRECISION NOT NULL`**、`input_hash CHAR(64)` | PG 已接线（写入已实现） |
+| `analysis.label_specs` | `(label_id, version)` | `version` CHECK `= 'v1'`、`content_hash CHAR(64)` **UNIQUE**、`canonical TEXT`（**不是 JSONB**：hash 覆盖字节，JSONB 会重排键）、`label_type` CHECK `= 'rule_strategy_evaluation'`、`return_definition_ref`、`metric_caliber_ref`、`created_at`；**只插不改**（无 UPDATE 端点） | PG 已接线（2026-12-06，V3.0 M0-01） |
 
 另有 `reports_run_type_idx`（`run_id, analysis_type`）便于按 run 反查报告。
 
@@ -40,6 +41,7 @@ verified-by: 2026-11-11 代码-文档对齐审计（§4 core 迁移口径纠偏�
 | `analysis.sensitivity_runs` | `PG.PutSensitivity`（提交时落 `grid`，父作业落定后一次写满 `points`） | `Service` 的敏感性回填 / 汇总（`GetSensitivity`）；对外报告体在 `reports.body` | 随父报告；`points` 只能从 NULL 写满一次，之后不可变 | **90 天**（跟随 `reports.created_at`） |
 | `analysis.mc_runs` | `PG.PutMonteCarlo`（`seed` 必填） | 本仓当前无独立读取路径；结果经 `reports.body` 返回 | 随报告一次性落行，同键异内容 `ErrReportConflict` | **90 天**（跟随 `reports`） |
 | `analysis.attribution` | `PG.PutAttribution`（`residual` 必落库） | 本仓当前无独立读取路径；结果经 `reports.body` 返回 | 随报告一次性落行，同键异内容 `ErrReportConflict` | **90 天**（跟随 `reports`） |
+| `analysis.label_specs` | `PG.RegisterLabelSpec`（V3.0 M0-01 唯一写路径） | `PG.GetLabelSpec` → `GET /internal/research/labels/{id}/{version}` 与 `/caliber` | **只增不改**：登记即冻结；同键同 hash = no-op，异 hash = `ErrLabelSpecConflict`；改内容 = 新 `version` | **永久**（协议身份，按 `created_at` 归档需另立单） |
 
 **保留期数值 = 90 天**（2026-11-07 代裁）：与 broker 已裁的 90 天保留期同族（`tellurion:SVC-RETIRE-INDEX`）；理由是本仓报告**可由输入重算**（`input_hash` / `params_hash` / `seed` 留痕），不承担审计留痕义务。数值在 G4 runbook 可调，**调整需同批改本表**。
 

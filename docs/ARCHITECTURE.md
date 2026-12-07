@@ -1,7 +1,7 @@
 ---
 status: active
-last-verified: 2026-12-04
-verified-by: 2026-12-04 I-V40.P4 / E-V40-2：新增 §10.4「技能诊断产物 `SkillReport` v1」（schema id / 版本、字段、fail-closed 判据、门禁与边界），`E-V40-2` 的 schema 腿由「⏸」改为已落；此前：2026-12-01 ANALYTICS-V2-W3-WFA-SUMMARY：§10.1 增 `I-V27.P5/P6` 行（OOS 分布 / CI / 参数漂移 / 失效折；两次 WFA 差异分「窗口变了 / 结果变了」；rolling 追加与全量重算逐折 hash 比对），`E-V27-3` 产物 `reports/v2/E-V27-3/`；此前：2026-12-01 ANALYTICS-V2-W3-WFA-RECORD：§10.1 增 `I-V27.P4` 逐折记录行（请求 / 回执 / 逐折记录 / 汇总四层比对与折 hash；`E-V27-2` 产物 `reports/v2/E-V27-2/`）；此前：2026-12-01 ANALYTICS-V2-W3：§10.1 记录 W3 analytics 侧落地现状（TCA / 参数高原与 PBO / 影子增量 / 切片归因 / 边际贡献的内部能力、caliber id、`reports/v2/` 证据与两套 `TestV2Evidence` 门禁、外仓腿归属）；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§9.4 correlation 行补滚动判定入参 / 响应 / 错误码与口径，§9.6 增滚动口径版本策略；此前：2026-11-30 文档复核（新增 v2 目标指针 / 目标增量节与本次治理修复；仅文档复核，未重验代码现状）；此前：主任裁决 A（ADR-0005）：定位独立只读分析服务/参考实现，core 指标实现不迁移；此前 H6（R2 owner 落本仓（§9.7 R2 + §5 依赖方向）；`service` 服务间角色入策略表，ADR-0004）
+last-verified: 2026-12-06
+verified-by: 2026-12-06 V3.0 M0-01（按设计 `f435309` 复核）：新增 §10.5「LabelSpec owner 纵切」（不可变版本表 + canonical/hash 排除服务端字段 + 引用三分型 + 三条内部端点 + 门禁与边界）；此前：2026-12-04 I-V40.P4 / E-V40-2：新增 §10.4「技能诊断产物 `SkillReport` v1」（schema id / 版本、字段、fail-closed 判据、门禁与边界），`E-V40-2` 的 schema 腿由「⏸」改为已落；此前：2026-12-01 ANALYTICS-V2-W3-WFA-SUMMARY：§10.1 增 `I-V27.P5/P6` 行（OOS 分布 / CI / 参数漂移 / 失效折；两次 WFA 差异分「窗口变了 / 结果变了」；rolling 追加与全量重算逐折 hash 比对），`E-V27-3` 产物 `reports/v2/E-V27-3/`；此前：2026-12-01 ANALYTICS-V2-W3-WFA-RECORD：§10.1 增 `I-V27.P4` 逐折记录行（请求 / 回执 / 逐折记录 / 汇总四层比对与折 hash；`E-V27-2` 产物 `reports/v2/E-V27-2/`）；此前：2026-12-01 ANALYTICS-V2-W3：§10.1 记录 W3 analytics 侧落地现状（TCA / 参数高原与 PBO / 影子增量 / 切片归因 / 边际贡献的内部能力、caliber id、`reports/v2/` 证据与两套 `TestV2Evidence` 门禁、外仓腿归属）；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§9.4 correlation 行补滚动判定入参 / 响应 / 错误码与口径，§9.6 增滚动口径版本策略；此前：2026-11-30 文档复核（新增 v2 目标指针 / 目标增量节与本次治理修复；仅文档复核，未重验代码现状）；此前：主任裁决 A（ADR-0005）：定位独立只读分析服务/参考实现，core 指标实现不迁移；此前 H6（R2 owner 落本仓（§9.7 R2 + §5 依赖方向）；`service` 服务间角色入策略表，ADR-0004）
 ---
 
 # 架构 — tellurion-analytics
@@ -317,3 +317,16 @@ tellurion-analytics ──(只读)──► core / run（结果）
 | 统计门禁 | `internal/analysis` 的 `TestV2Evidence` | 同目录 `metrics.json` 的 `eid` / `caliber` + 报告正文的 E-ID /「实测」/「生成方式」 |
 
 **边界**：本仓只做**产物契约与门禁**；`Validate()` 通过不证明某次技能已真实执行，也不证明输出正确。执行真实性归执行器回执，结论归证据账本。agent 侧只消费本契约，不复制第二份；跨仓 wire 共享面未裁决前不进 `tellurion-contracts`。
+
+### 10.5 `LabelSpec` owner 纵切（现状，2026-12-06，V3.0 M0-01）
+
+> 设计：`tellurion-docs:docs/design/v3-0-m0-implementation-design.md` §2.3 / §4.3 / §7.3。契约正文在 `docs/api-schema.md` §9，表结构在 `docs/db-schema.md` §1。
+
+| 层 | 落点 | 说明 |
+|---|---|---|
+| 产物契约 | `internal/analysis/labelspec.go` | `LabelSpec` v1：**形状 / canonical / hash 的唯一实现在 contracts `research` v0.25.1**（本仓委托 `CanonicalBytes` / `Hash`）；本仓只保留 owner 侧策略（引用闭集、错误哨兵、`unknown_ref`）与 PG 存储。canonical 排除 `content_hash` 与 `created_at` |
+| 不可变存储 | `analysis.label_specs` + `PG.RegisterLabelSpec` / `Memory` 同语义 | 主键 `(label_id, version)`、`content_hash` 唯一、`canonical TEXT` 原样存字节；只插不改，同键异 hash = `ErrLabelSpecConflict` |
+| 内部端点 | `POST/GET /internal/research/labels[/{id}/{version}[/caliber]]` | 写面过鉴权与限流；读面按版本身份，绝不解析「最新版本」；caliber 只回引用 |
+| 门禁 | `TestLabelSpecRegister` / `TestLabelSpecUnknownReturnDefinition` / `TestLabelSpecUnknownMetricCaliber` / `TestLabelSpecHashMismatch` / `TestLabelSpecNullableBenchmarkRef` / `TestLabelSpecHashExcludesServerFields` / `TestRestartRead` / `TestPGLabelSpecImmutable` / `TestLabelSpecCrossRepoGolden` | PG 腿真库跑（`ANALYTICS_TEST_DSN`）；跨仓 golden 证明 canonical/hash 与 contracts `research` 夹具逐字节一致；证据在 `reports/v3/M0-01/` |
+
+**边界**：本仓只做**评估标签**（`rule_strategy_evaluation`）的产物契约与不可变存储，不做标签生成、训练/验证切分、purge/embargo 计算或模型训练；收益口径只**引用** core 的 WFA 指标（`core.walkforward.metrics/v1`），不复制算法（ADR-048 D1）。设计 §8 把 `research` 纯形状包归 `tellurion-contracts`，该包于 2026-12-06 **出现在 contracts 工作树但尚未提交 / 未打 tag**（`research/` 为未跟踪文件）⇒ 今天的 wire 形状仍是过渡期本地镜像；`TestLabelSpecCrossRepoGolden` 已证 canonical/hash 与其 golden 逐字节一致。tag 发布后按 §10.1 机械迁移，不提交 `replace` / `go.work`。

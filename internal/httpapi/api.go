@@ -14,7 +14,7 @@ import (
 // MaxBodyBytes 是单个请求体上限。分析请求只有小 JSON（网格除外，1 MiB 足够）。
 const MaxBodyBytes = 1 << 20
 
-// Server 是分析服务的 HTTP 面（9 个端点，docs/api-schema.md §1）。
+// Server 是分析服务的 HTTP 面（12 个端点，docs/api-schema.md §1 / §9）。
 //
 // 未接线的上游端口由 Service fail-closed 成 503 dependency_unavailable；
 // 所有端点都过鉴权闸（裁-15 / docs/ARCHITECTURE.md §9.7 R6）。
@@ -70,6 +70,10 @@ func (s *Server) routes() []routeSpec {
 		{"POST /api/analysis/walkforward-report", s.walkForwardReport},
 		{"GET /api/analysis/reports/{id}", s.getReport},
 		{"GET /api/analysis/reports/{id}/export", s.exportReport},
+		// V3.0 M0-01：LabelSpec owner 纵切（设计 §7.3）。内部面，不是对外分析端点。
+		{"POST /internal/research/labels", s.registerLabelSpec},
+		{"GET /internal/research/labels/{id}/{version}", s.getLabelSpec},
+		{"GET /internal/research/labels/{id}/{version}/caliber", s.getLabelSpecCaliber},
 	}
 }
 
@@ -414,6 +418,21 @@ func classify(err error) (int, string, []string) {
 	case errors.Is(err, analysis.ErrInsufficientSample):
 		// 滚动相关性的有效样本不足：fail-visible，不回落成默认通过。
 		return http.StatusConflict, "insufficient_sample", nil
+	// V3.0 M0-01：LabelSpec 的严格校验与不可变冲突（设计 §3.3 / §3.4 / §7.3）。
+	case errors.Is(err, analysis.ErrLabelSpecUnknownRef):
+		return http.StatusBadRequest, "unknown_ref", nil
+	case errors.Is(err, analysis.ErrLabelSpecUnknownEnum):
+		return http.StatusBadRequest, "unknown_enum", nil
+	case errors.Is(err, analysis.ErrLabelSpecUnknownField):
+		return http.StatusBadRequest, "unknown_field", nil
+	case errors.Is(err, analysis.ErrLabelSpecHashMismatch):
+		return http.StatusBadRequest, "hash_mismatch", nil
+	case errors.Is(err, analysis.ErrLabelSpecNotFound):
+		return http.StatusNotFound, "label_spec_not_found", nil
+	case errors.Is(err, analysis.ErrLabelSpecConflict):
+		return http.StatusConflict, "label_spec_conflict", nil
+	case errors.Is(err, analysis.ErrLabelSpecInvalid):
+		return http.StatusBadRequest, "invalid_params", nil
 	case errors.Is(err, analysis.ErrMethodNotSupported):
 		return http.StatusBadRequest, "method_not_supported", nil
 	case errors.Is(err, analysis.ErrSeedRequired):

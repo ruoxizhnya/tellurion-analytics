@@ -107,6 +107,23 @@ var migrationStatements = []string{
 	`ALTER TABLE analysis.reports ADD CONSTRAINT reports_analysis_type_check
 		CHECK (analysis_type IN
 			('metrics','benchmark','attribution','sensitivity','montecarlo','correlation','walkforward'))`,
+
+	// V3.0 M0-01：LabelSpec 的 analytics owner 版本表（设计 §4.3 / §7.3）。
+	// canonical 存 TEXT（不是 JSONB）：hash 覆盖的是**字节**，JSONB 会重排键、
+	// 丢掉原始编码，读回就不是登记时的那份字节了。唯一键同时钉 version 与内容身份；
+	// 无 UPDATE 端点的应用侧（RegisterLabelSpec）与这条唯一约束一起落实「只插不改」。
+	`CREATE TABLE IF NOT EXISTS analysis.label_specs (
+		label_id             TEXT NOT NULL,
+		version              TEXT NOT NULL CHECK (version = 'v1'),
+		content_hash         CHAR(64) NOT NULL,
+		canonical            TEXT NOT NULL,
+		label_type           TEXT NOT NULL CHECK (label_type = 'rule_strategy_evaluation'),
+		return_definition_ref TEXT NOT NULL,
+		metric_caliber_ref   TEXT NOT NULL,
+		created_at           TIMESTAMPTZ NOT NULL,
+		PRIMARY KEY (label_id, version),
+		UNIQUE (content_hash)
+	)`,
 }
 
 // Migrations 返回迁移语句的副本（调用方不能改到内部数组）。

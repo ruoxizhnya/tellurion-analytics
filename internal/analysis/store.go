@@ -22,6 +22,11 @@ type Store interface {
 	PutSensitivity(ctx context.Context, rec SensitivityRecord) error
 	// GetSensitivity 未知 report_id → ErrReportNotFound。
 	GetSensitivity(ctx context.Context, reportID string) (SensitivityRecord, error)
+	// RegisterLabelSpec 登记不可变 LabelSpec 版本（M0-01）：同 (label_id, version)
+	// 同 hash = no-op，异 hash = ErrLabelSpecConflict。
+	RegisterLabelSpec(ctx context.Context, rec LabelSpecRecord) error
+	// GetLabelSpec 读回已登记版本；未知 → ErrLabelSpecNotFound。
+	GetLabelSpec(ctx context.Context, labelID, version string) (LabelSpecRecord, error)
 }
 
 // Memory 是进程内 Store（测试与本地装配用，不作为生产持久化）。
@@ -32,6 +37,7 @@ type Memory struct {
 	attributions map[string]AttributionRecord
 	mcRuns       map[string]MonteCarloRecord
 	sensitivity  map[string]SensitivityRecord
+	labelSpecs   map[string]LabelSpecRecord
 }
 
 // NewMemory 构造空的内存 Store。
@@ -41,6 +47,7 @@ func NewMemory() *Memory {
 		attributions: make(map[string]AttributionRecord),
 		mcRuns:       make(map[string]MonteCarloRecord),
 		sensitivity:  make(map[string]SensitivityRecord),
+		labelSpecs:   make(map[string]LabelSpecRecord),
 	}
 }
 
@@ -185,3 +192,33 @@ func (m *Memory) GetSensitivity(_ context.Context, reportID string) (Sensitivity
 	rec.Points = append([]byte(nil), rec.Points...)
 	return rec, nil
 }
+
+// RegisterLabelSpec 登记不可变版本：同键同 hash 是 no-op，异 hash 是冲突。
+// 与应用层「登记即冻结」一致，不覆盖 created_at。
+func (m *Memory) RegisterLabelSpec(_ context.Context, rec LabelSpecRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := labelSpecKey(rec.LabelID, rec.Version)
+	if existing, ok := m.labelSpecs[key]; ok {
+		if existing.ContentHash != rec.ContentHash {
+			return ErrLabelSpecConflict
+		}
+		return nil
+	}
+	m.labelSpecs[key] = rec
+	return nil
+}
+
+// GetLabelSpec 读回已登记版本。
+func (m *Memory) GetLabelSpec(_ context.Context, labelID, version string) (LabelSpecRecord, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	rec, ok := m.labelSpecs[labelSpecKey(labelID, version)]
+	if !ok {
+		return LabelSpecRecord{}, ErrLabelSpecNotFound
+	}
+	return rec, nil
+}
+
+// labelSpecKey 是 (label_id, version) 的组合键（两段都不可能含 NUL）。
+func labelSpecKey(labelID, version string) string { return labelID + "\x00" + version }
