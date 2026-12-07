@@ -1,4 +1,4 @@
-﻿package httpapi
+package httpapi
 
 // WFA 报告出口的 wire 面：显式同步端点、200 + 坐标信封、409 不可覆盖、
 // 拒绝时点名折号。业务判据本身在 internal/analysis（见 wfa_report_test.go），
