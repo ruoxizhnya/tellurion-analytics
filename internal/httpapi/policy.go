@@ -10,7 +10,7 @@ import kithttp "github.com/ruoxizhnya/tellurion-kit/auth/httpadapter"
 //
 // service 档（裁-17）：`service` 是**服务间**角色（core 代机器调本仓时用），不是
 // 「比 admin 低一档」的人角色——它与人角色**正交**，只在本仓「分析服务」这一条
-// 服务间链路上开：本仓 13 条端点（10 条分析面 + 3 条 M0 LabelSpec 内部面）**全部**
+// 服务间链路上开：本仓 15 条端点（12 条分析面 + 3 条 M0 LabelSpec 内部面）**全部**
 // 是分析计算 / 报告读取 / 研究产物登记与读回，**没有任何**审批、
 // 留痕、配置或交易端点（对比 risk 的 `/audit` + `approve` + `breakers`、core 的
 // `/api/execution/orders`），所以不存在「机器凭证代劳人的责任动作」这条风险。
@@ -33,6 +33,10 @@ var analyticsPolicy = kithttp.MustNewPolicy(map[string]kithttp.Rule{
 	// V3.0 M2 T6a（裁决 C-6）：差异归因报告持久化。落一行报告、不改上游，
 	// 与其它「产出报告」的写面同档（trader；写 = 落报告，不是改上游）。
 	"POST /api/analysis/batch-event-diff": {Roles: []string{"trader", "admin", "service"}},
+	// V3.0 M2 T6b：投资 / 技术双重复核证据链报告。与其它「产出报告」的写面同档
+	// （trader；写 = 落报告，不是改上游）。报告只产证据链不产批准（裁决 C-4）。
+	"POST /api/analysis/investment-validation": {Roles: []string{"trader", "admin", "service"}},
+	"POST /api/analysis/technical-validation":  {Roles: []string{"trader", "admin", "service"}},
 
 	"GET /api/analysis/reports/{id}":        {Roles: []string{"viewer", "trader", "admin", "service"}},
 	"GET /api/analysis/reports/{id}/export": {Roles: []string{"viewer", "trader", "admin", "service"}},

@@ -133,6 +133,11 @@ const (
 	// TypeBatchEventDiff 是 Batch/Event 差异归因报告（V3.0 M2 T6a / 裁决 C-6）。
 	// 它的 run_id 列放的是 `batch_run_id`；`event_run_id` 与归因进 params_hash。
 	TypeBatchEventDiff AnalysisType = "batch_event_diff"
+	// TypeInvestmentValidation / TypeTechnicalValidation 是投资 / 技术双重复核的
+	// 证据链报告（V3.0 M2 T6b）。run_id 列放的是 `definition_hash`（报告归属的
+	// 策略坐标；复核没有 run 概念）；chain + caliber 进 params_hash，items 进 input_hash。
+	TypeInvestmentValidation AnalysisType = "investment_validation"
+	TypeTechnicalValidation  AnalysisType = "technical_validation"
 )
 
 // Report 是 analysis.reports 的一行。

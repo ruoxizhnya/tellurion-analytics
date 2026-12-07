@@ -40,8 +40,8 @@ func issueServiceToken(t *testing.T, svc *auth.TokenService) string {
 // TestPolicy_ServiceRoleScope 钉住裁-17：`service` 角色能调本仓的**每一条**端点，
 // 且**不放松**既有语义（viewer 打 POST 仍 403、viewer 读 GET 仍可读）。
 //
-// 为什么本仓 9 条端点**全部**开 `service`（对比 risk 只开两条）：
-// 本仓没有任何「人负责的动作」端点——9 条全是分析计算 / 报告读取，没有审批、留痕、
+// 为什么本仓 11 条端点**全部**开 `service`（对比 risk 只开两条）：
+// 本仓没有任何「人负责的动作」端点——11 条全是分析计算 / 报告读取，没有审批、留痕、
 // 配置或交易面（risk 有 `/audit` + `/approve` + `/breakers`，core 有
 // `/api/execution/orders`）。裁-17 要防的是「机器凭证代劳人的责任动作」，本仓不存在
 // 这条风险面，所以服务间角色对全表开放。
@@ -114,7 +114,7 @@ func TestPolicy_ServiceRoleCoexistsWithHumanRoles(t *testing.T) {
 	}
 }
 
-// TestPolicy_ServiceRoleDeclaredOnEveryRoute 钉住 service 的**作用域**：本仓 9 条端点
+// TestPolicy_ServiceRoleDeclaredOnEveryRoute 钉住 service 的**作用域**：本仓 11 条端点
 // 全部声明 service。
 //
 // 这条与「将来新增端点」的关系：新端点若**不**开 service，本用例红 ⇒ 逼着做一次
@@ -123,11 +123,12 @@ func TestPolicy_ServiceRoleCoexistsWithHumanRoles(t *testing.T) {
 // 端点上）是同一条纪律的两面：一个钉「不许多开」，一个钉「不许漏开」。
 func TestPolicy_ServiceRoleDeclaredOnEveryRoute(t *testing.T) {
 	policy := PolicyEntries()
-	// 13 = 10 条分析面（7 个计算端点 + 1 条批/事件差异报告出口 + 2 个报告读取）
+	// 15 = 12 条分析面（7 个计算端点 + 1 条批/事件差异报告出口 + 2 条双重复核报告出口
+	//      + 2 个报告读取）
 	//      + 3 条 M0-01 LabelSpec 内部面（1 写 + 2 读）。
 	// 端点数变了先改本用例：这是「新端点必须显式表态 role」的闸。
-	if len(policy) != 13 {
-		t.Fatalf("策略表有 %d 条端点，want 13 —— 端点数变了先改本用例", len(policy))
+	if len(policy) != 15 {
+		t.Fatalf("策略表有 %d 条端点，want 15 —— 端点数变了先改本用例", len(policy))
 	}
 	for route, rule := range policy {
 		declared := false

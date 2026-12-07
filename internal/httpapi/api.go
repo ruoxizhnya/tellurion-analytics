@@ -14,7 +14,7 @@ import (
 // MaxBodyBytes 是单个请求体上限。分析请求只有小 JSON（网格除外，1 MiB 足够）。
 const MaxBodyBytes = 1 << 20
 
-// Server 是分析服务的 HTTP 面（13 个端点，docs/api-schema.md §1 / §9）。
+// Server 是分析服务的 HTTP 面（15 个端点，docs/api-schema.md §1 / §9）。
 //
 // 未接线的上游端口由 Service fail-closed 成 503 dependency_unavailable；
 // 所有端点都过鉴权闸（裁-15 / docs/ARCHITECTURE.md §9.7 R6）。
@@ -71,6 +71,11 @@ func (s *Server) routes() []routeSpec {
 		// V3.0 M2 T6a（裁决 C-6）：差异归因**必须先持久化**成内容寻址报告，
 		// bundle 只引用本报告的 report_ref / report_hash。
 		{"POST /api/analysis/batch-event-diff", s.batchEventDiff},
+		// V3.0 M2 T6b：投资 / 技术双重复核**证据链报告**持久化（同一 C-6 模式）。
+		// 报告只产证据链（complete / incomplete / unavailable），不产批准——
+		// 结论四态（approved / rejected / challenged）归 orchestration 的复核声明（C-4）。
+		{"POST /api/analysis/investment-validation", s.investmentValidation},
+		{"POST /api/analysis/technical-validation", s.technicalValidation},
 		{"GET /api/analysis/reports/{id}", s.getReport},
 		{"GET /api/analysis/reports/{id}/export", s.exportReport},
 		// V3.0 M0-01：LabelSpec owner 纵切（设计 §7.3）。内部面，不是对外分析端点。
@@ -313,6 +318,36 @@ func (s *Server) batchEventDiff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload analysis.BatchEventDiffPayload
+	writeMerged(w, sub.Report, &payload, map[string]any{
+		"report_ref":  sub.ReportRef,
+		"report_hash": sub.ReportHash,
+	})
+}
+
+// investmentValidation / technicalValidation（V3.0 M2 T6b）：双重复核证据链报告。
+// 请求形状 = ReviewChainInput（严格解码，**没有 status 字段**——报告状态由 items
+// 机械派生，调用方自报不了）；响应 = 报告体 + report_ref / report_hash 信封（writeMerged，
+// 坐标不进报告体，防 report_hash 自指）。
+func (s *Server) investmentValidation(w http.ResponseWriter, r *http.Request) {
+	s.reviewChainValidation(w, r, s.svc.InvestmentValidationReport)
+}
+
+func (s *Server) technicalValidation(w http.ResponseWriter, r *http.Request) {
+	s.reviewChainValidation(w, r, s.svc.TechnicalValidationReport)
+}
+
+func (s *Server) reviewChainValidation(w http.ResponseWriter, r *http.Request, persist func(context.Context, analysis.ReviewChainInput) (analysis.ReviewChainSubmission, error)) {
+	var req analysis.ReviewChainInput
+	if err := decodeBody(w, r, &req); err != nil {
+		writeInvalidParams(w, err)
+		return
+	}
+	sub, err := persist(r.Context(), req)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var payload analysis.ReviewChainReport
 	writeMerged(w, sub.Report, &payload, map[string]any{
 		"report_ref":  sub.ReportRef,
 		"report_hash": sub.ReportHash,
