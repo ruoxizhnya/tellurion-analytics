@@ -146,6 +146,11 @@ const (
 	// （V3.0 M3b T9 / 设计 §9.2 T9）。run_id 列放的是 `paper_id`（被监控的
 	// ForwardPaper 身份）；窗口 / 生成元数据进 params_hash，规范化快照与证据章节进 input_hash。
 	TypeActualVsExpected AnalysisType = "actual_vs_expected"
+	// TypeRevalidationTrigger 是再验证触发证据的内容寻址报告（V3.0 M3c T14 / 设计
+	// §9.3 T14）。run_id 列放的是 `definition_hash`（报告主体是策略定义，与
+	// orchestration `run_evidence` 的 `subject_kind='definition'` 同一主体）；
+	// 生成元数据进 params_hash，规范化触发原文进 input_hash。
+	TypeRevalidationTrigger AnalysisType = "revalidation_trigger"
 )
 
 // Report 是 analysis.reports 的一行。
