@@ -249,7 +249,7 @@ verified-by: 2026-12-01 v2.0 W3 `ANALYTICS-V2-W3-WFA-SUMMARY`（`I-V27.P5/P6` / 
 - **⑥ 边界**：报告在本仓；控制面归 orchestration；执行与对比归 core；形状归 contracts。
 - **收口（2026-12-08，`a6cda58`）**：`internal/analysis/dual_run_diff_report.go` + 两端点（`POST /api/analysis/dual-run-diff`、`GET …/dual-run-diff-report?report_ref=`）；pin `v0.29.0`；两条破坏验证（无归因标 consistent / hash 掺时间戳）真红真还原。**已知缺口**：`analysis.reports.analysis_type` 的 DDL CHECK 未扩 `dual_run_diff`（零 DDL 约束），已登记 `docs/db-schema.md`，需独立 DDL 单。
 
-### ANA-V3-M3B-FIVE-DIM-REPORT · 五维 TCA / 漂移 / 归因报告 [P1] ⬜
+### ANA-V3-M3B-FIVE-DIM-REPORT · 五维 TCA / 漂移 / 归因报告 [P1] ✅ 2026-12-08（`1387ce5`）
 
 - **① 目标**：新增 `internal/analysis/actual_vs_expected_report.go`，把 core 的五维快照做成内容寻址只读报告，复用既有 TCA / 归因实现（设计 §4.2、§9.2 T9）。
 - **② 上下文**：五维形状来自 `CT-V3-M3-MONITOR-SHAPES`；既有实现 `internal/analysis/tca.go`、`attribution.go`；core 计算（`CORE-V3-M3B-ACTUAL-EXPECTED`）不算第二遍。
@@ -257,6 +257,9 @@ verified-by: 2026-12-01 v2.0 W3 `ANALYTICS-V2-W3-WFA-SUMMARY`（`I-V27.P5/P6` / 
 - **④ 约束与非目标**：不重算 core 指标；不把缺输入写成一致；不新增第二套漂移口径。
 - **⑤ 验收**：同输入 hash 相等；无归因 `inconclusive`；`go test ./internal/analysis/... -count=1` 绿。破坏验证 2 条（重复实现指标 / 报告不可复算）。
 - **⑥ 边界**：报告在本仓；计算归 core；调度入账归 orchestration。
+- **收口（2026-12-08，`1387ce5`）**：`internal/analysis/actual_vs_expected_report.go` + 领域用例 + 两端点（`POST /api/analysis/actual-vs-expected`、`GET …/actual-vs-expected-report?report_ref=`）+ wire 用例；pin `v0.29.0` → `v0.30.0`（新增 `monitor` 窄例外，守卫白名单同步）。坐标：`report_ref = analysis://actual-vs-expected-reports/<report_id>`、`report_hash` = 报告体 canonical sha256（既有 `hashJSON`）；落既有 `analysis.reports`（`analysis_type=actual_vs_expected`），端点面 17 → 19 条。两条破坏验证（无归因标 consistent / hash 掺计算时刻）在独立 worktree 真红、逐字节还原后复绿。**已知缺口**：`analysis.reports.analysis_type` 的 DDL CHECK 未扩 `actual_vs_expected`（零 DDL 约束），已登记 `docs/db-schema.md`，需独立 DDL 单（与 M3a `dual_run_diff` 同一笔）。
+  - **实施选择（设计节号 → 落地）**：§4.2 五维 → 直接用契约 `monitor.ActualVsExpected`，逐条 `Validate`（伪造 / 形状错拒，不纠正）；§5 canonical → 报告体存规范化后的快照原文（周期升序、维度内指标按 name 升序），保证同内容不产生第二个 `report_hash`；§6 三态 → 窗口 `coverage` 走 fail-closed 合并（任一 `unavailable` ⇒ `unavailable`），顶层结论复用双跑四值词表（`dualrun.Conclusion`），不新造第三套。TCA 复用 `BuildTCAReport`（`tca.go`）；漂移 / 归因本仓无实现 ⇒ 只收可寻址证据（`report_ref + report_hash`）与四类闭集（`dualrun.Attribution`）+ 既有 `AttributionPayload` 透传；缺输入一律 `unavailable` 带 reason、不带数值。
+  - **未做 / 未验证**：未接 orchestration 的 `run_evidence`（T10）；真库腿未跑（本机无 `TEST_DATABASE_DSN`，`analysis.reports` 的 PG 落行未实测）；`-race` 未跑；报告消费方（bundle / 读面）未接。
 
 ### ANA-V3-M3C-REVALIDATION-REPORT · 再验证证据报告 [P1] ⬜
 
