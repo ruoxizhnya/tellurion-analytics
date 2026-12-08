@@ -89,6 +89,7 @@ verified-by: 2026-12-06 V3.0 M0-01（LabelSpec owner 纵切）：§1 增 `analys
 - **CHECK 扩值只能 DROP + ADD**：PG 没有「给已有 CHECK 加一个取值」的语法。`analysis_type` 扩到七值（`walkforward`，2026-12-01，V-27.P3）就是一对
   `ALTER TABLE analysis.reports DROP CONSTRAINT IF EXISTS reports_analysis_type_check` +
   `ADD CONSTRAINT reports_analysis_type_check CHECK (...)`；约束名与 `CREATE TABLE` 内联 CHECK 时 PG 自动生成的名字一致，`DROP IF EXISTS` 让空库与老库都能跑。
+- **2026-12-08（V3 M3 收口 P0-B）**：再补 M2 的 `batch_event_diff` / `investment_validation` / `technical_validation` 与 M3 的 `dual_run_diff` / `actual_vs_expected` / `revalidation_trigger`，`reports_analysis_type_check` 现与 `internal/analysis/model.go` 的 13 个 `AnalysisType` 常量同源。护栏：`TestAnalysisTypeCheckCoversModelConstants`（进程内）+ `TestPGAcceptsAllAnalysisTypes`（真库落行，需 `ANALYTICS_TEST_DSN`）。
 - 结构变更的同步义务：本文件 + `docs/ARCHITECTURE.md` 的「数据归属」节必须同一次提交里更新。
 
 ## 5. 待定

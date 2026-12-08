@@ -124,6 +124,19 @@ var migrationStatements = []string{
 		PRIMARY KEY (label_id, version),
 		UNIQUE (content_hash)
 	)`,
+
+	// V3.0 M3 收口（P0-B）：`analysis_type` 词表对齐 `model.go` 的 `AnalysisType` 常量。
+	// 此前生效的 CHECK（上方 V-27.P3 那条）只有 7 值，M2 的 `batch_event_diff` /
+	// `investment_validation` / `technical_validation` 与 M3 的 `dual_run_diff` /
+	// `actual_vs_expected` / `revalidation_trigger` 在真库落行都会被拒。DDL 是唯一
+	// 真相，必须与常量同源。迁移只前滚：不改上方语句，新增 DROP+ADD 覆盖全词表。
+	`ALTER TABLE analysis.reports DROP CONSTRAINT IF EXISTS reports_analysis_type_check`,
+
+	`ALTER TABLE analysis.reports ADD CONSTRAINT reports_analysis_type_check
+		CHECK (analysis_type IN
+			('metrics','benchmark','attribution','sensitivity','montecarlo','correlation','walkforward',
+			 'batch_event_diff','investment_validation','technical_validation',
+			 'dual_run_diff','actual_vs_expected','revalidation_trigger'))`,
 }
 
 // Migrations 返回迁移语句的副本（调用方不能改到内部数组）。
