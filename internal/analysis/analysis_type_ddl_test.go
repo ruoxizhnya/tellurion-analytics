@@ -75,3 +75,32 @@ func TestPGAcceptsAllAnalysisTypes(t *testing.T) {
 		}
 	}
 }
+
+// TestPGAnalysisTypeCheckIsValidated 钉住迁移链的「收敛」这一步。
+//
+// 背景（ANA-MIGRATION-REPLAY-ORDER，2026-12-08）：三条 `analysis_type` 快照都是
+// `ADD ... NOT VALID`（为了能在非空库上重放），存量行的校验只由末尾那条
+// `VALIDATE CONSTRAINT` 完成。若这条被删掉或被挪到 ADD 之前，约束会停在
+// **未验证**状态：新写入照样被拦，但「库里已存在的不合法行」永远不会被发现。
+// 重放幂等用例看不见这一点（它的指纹只含行数 / 索引 / 列，不含约束校验状态），
+// 所以必须单独钉：删掉 VALIDATE 时本用例红。
+func TestPGAnalysisTypeCheckIsValidated(t *testing.T) {
+	if os.Getenv("ANALYTICS_TEST_DSN") == "" {
+		t.Skip("ANALYTICS_TEST_DSN is not set; skipping PostgreSQL store test")
+	}
+	pg := openTestPG(t)
+	ctx := context.Background()
+
+	var validated bool
+	err := pg.pool.QueryRow(ctx,
+		`SELECT convalidated FROM pg_constraint
+		  WHERE conname = 'reports_analysis_type_check'
+		    AND conrelid = 'analysis.reports'::regclass`).Scan(&validated)
+	if err != nil {
+		t.Fatalf("query pg_constraint（约束不存在或查询失败）: %v", err)
+	}
+	if !validated {
+		t.Fatal("reports_analysis_type_check 停在 NOT VALID：迁移链末尾的 VALIDATE CONSTRAINT 没跑到，" +
+			"存量行从未被校验（NOT VALID 只挡新写入）")
+	}
+}

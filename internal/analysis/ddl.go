@@ -102,11 +102,18 @@ var migrationStatements = []string{
 	// PG 不支持给已有 CHECK 「加一个值」，只能 DROP + ADD；约束名用 CREATE TABLE
 	// 内联 CHECK 时 PG 自动生成的 `reports_analysis_type_check`，与原始那条指同一个
 	// 约束（DROP IF EXISTS 让空库 / 老库都能跑）。
+	//
+	// **ADD ... NOT VALID（2026-12-08，ANA-MIGRATION-REPLAY-ORDER）**：这条与下面两条
+	// 都是「当时的全词表」快照。DDL 链无版本表、每次启动全量重放，在**非空库**上重放
+	// 到中间快照时，库里已有后来才加的类型行（如 `model_evaluation`），验证式 ADD 会
+	// `check constraint ... is violated by some row` 直接失败。NOT VALID 只约束此后
+	// 的写入、不校验存量行，让中间快照可以穿过已有数据；收敛由末尾那条
+	// `VALIDATE CONSTRAINT` 一次性完成（对最终词表校验存量行）。
 	`ALTER TABLE analysis.reports DROP CONSTRAINT IF EXISTS reports_analysis_type_check`,
 
 	`ALTER TABLE analysis.reports ADD CONSTRAINT reports_analysis_type_check
 		CHECK (analysis_type IN
-			('metrics','benchmark','attribution','sensitivity','montecarlo','correlation','walkforward'))`,
+			('metrics','benchmark','attribution','sensitivity','montecarlo','correlation','walkforward')) NOT VALID`,
 
 	// V3.0 M0-01：LabelSpec 的 analytics owner 版本表（设计 §4.3 / §7.3）。
 	// canonical 存 TEXT（不是 JSONB）：hash 覆盖的是**字节**，JSONB 会重排键、
@@ -136,7 +143,7 @@ var migrationStatements = []string{
 		CHECK (analysis_type IN
 			('metrics','benchmark','attribution','sensitivity','montecarlo','correlation','walkforward',
 			 'batch_event_diff','investment_validation','technical_validation',
-			 'dual_run_diff','actual_vs_expected','revalidation_trigger'))`,
+			 'dual_run_diff','actual_vs_expected','revalidation_trigger')) NOT VALID`,
 
 	// V3.0 M4 T5（`ANA-V3-M4-INCREMENT-REPORT`）：`analysis_type` 扩 `model_evaluation`
 	// ——模型评估（扣费后增量 / 漂移 / 归因）内容寻址报告的报告类型（设计 §4.0 第 2 条：
@@ -149,7 +156,13 @@ var migrationStatements = []string{
 		CHECK (analysis_type IN
 			('metrics','benchmark','attribution','sensitivity','montecarlo','correlation','walkforward',
 			 'batch_event_diff','investment_validation','technical_validation',
-			 'dual_run_diff','actual_vs_expected','revalidation_trigger','model_evaluation'))`,
+			 'dual_run_diff','actual_vs_expected','revalidation_trigger','model_evaluation')) NOT VALID`,
+
+	// 收敛：把上面三条 NOT VALID 快照一次性验成**最终词表**上的有效约束。
+	// 存量行逐行校验，任何不在 14 值里的 `analysis_type` 都会在这里显式失败（那才是
+	// 真数据问题）；正常库在这里通过后，约束状态与「直接 ADD 最终词表」等价。
+	// 顺序不可动：它必须是 analysis_type 相关语句的最后一条。
+	`ALTER TABLE analysis.reports VALIDATE CONSTRAINT reports_analysis_type_check`,
 }
 
 // Migrations 返回迁移语句的副本（调用方不能改到内部数组）。

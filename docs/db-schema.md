@@ -49,7 +49,7 @@ verified-by: 2026-12-08 V3.0 M4 T5（`ANA-V3-M4-INCREMENT-REPORT`）：§1 的 `
 
 **只读输入**：回测结果（`run` / 内核输出）、基准行情（数据服务）、因子值（数据服务）。**本仓不写它们的表。**
 
-**`analysis_type` CHECK 与新增报告类型（2026-12-08 结清，同日登记回放缺陷）**：2026-12-08 之前，`analysis.reports.analysis_type`
+**`analysis_type` CHECK 与新增报告类型（2026-12-08 结清，同日修复回放缺陷）**：2026-12-08 之前，`analysis.reports.analysis_type`
 的 CHECK 只允许 `metrics / benchmark / attribution / sensitivity / montecarlo / correlation / walkforward`，而代码侧已有新取值
 （`batch_event_diff` / `investment_validation` / `technical_validation` 随 V3.0 M2 T6a/T6b，`dual_run_diff` / `actual_vs_expected` 随 M3a T4/M3b T9，
 `revalidation_trigger` 随 M3c T14，`model_evaluation` 随 M4 T5）——这些行在 PG Store 会被约束拒绝。
@@ -58,12 +58,15 @@ verified-by: 2026-12-08 V3.0 M4 T5（`ANA-V3-M4-INCREMENT-REPORT`）：§1 的 `
 `investment_validation` / `technical_validation` / `dual_run_diff` / `actual_vs_expected` / `revalidation_trigger` / `model_evaluation`，
 与 `internal/analysis/model.go` 的 `AnalysisType` 常量集逐值一致（进程内守卫 `TestAnalysisTypeCheckCoversModelConstants`）。
 
-> **已登记的迁移链缺陷（2026-12-08 M4 T5 施工中发现，未在本单修复）**：DDL 链没有版本表，**每次启动都从头重放全部语句**；
-> 而历史上的 CHECK 扩值写成「DROP + ADD（当时的全词表）」。一旦库里有**更新**类型的行（例如已有 `batch_event_diff` 行），
-> 重放到 M3 P0-B 那条「七值 ADD」就会 `is violated by some row` 而失败——即使最终那条「十四值 ADD」本来能通过。
-> 因此**空库首次迁移全绿**，**非空库二次迁移必红**（`TestPGMigrateIdempotent` / `TestG2MigrationReplayIsStable` 在空库上绿、
-> 在含新类型行的库上红）。修法需要动已合并的语句（改成 `ADD CONSTRAINT … NOT VALID` 由末条 `VALIDATE`，或把中间快照语句删掉），
-> 属**独立 DDL 单 + 裁决**，不与「扩 CHECK」同批混入。CI 每次起空库，故 CI 不受影响；本地真库腿受影响。
+> **迁移链回放缺陷已修复（2026-12-08，`ANA-MIGRATION-REPLAY-ORDER`）**：DDL 链没有版本表，**每次启动都从头重放全部语句**；
+> 而历史上的 CHECK 扩值写成「DROP + ADD（当时的全词表）」。一旦库里有**更新**类型的行（例如已有 `model_evaluation` 行），
+> 重放到中间那条「七值 ADD」就会 `is violated by some row` 而失败——即使最终那条「十四值 ADD」本来能通过。
+> 修复口径：三条中间快照一律改为 `ADD CONSTRAINT … NOT VALID`（只约束此后写入、不校验存量行），
+> 由链尾一条 `ALTER TABLE analysis.reports VALIDATE CONSTRAINT reports_analysis_type_check` 一次性对**最终词表**校验存量行。
+> 因此现在**空库首次迁移与非空库重放都绿**；约束的最终状态（14 值 + 已校验）与「直接 ADD 最终词表」等价。
+> 护栏：`TestPGMigrateIdempotent` / `TestG2MigrationReplayIsStable`（非空库重放）+ 新增
+> **`TestPGAnalysisTypeCheckIsValidated`**（钉 `pg_constraint.convalidated`——删掉末尾 `VALIDATE` 时它是唯一会红的用例，
+> 因为重放指纹只看行数 / 索引 / 列，看不见约束是否验证过）。存量行里若真有不合法 `analysis_type`，`VALIDATE` 会显式失败。
 
 > **目标键与写入语义见** `ARCHITECTURE.md` §9.5（M8 对表）。`analysis.reports` 以 `report_id` 为 PK、六元组唯一；`analysis.mc_runs.seed` NOT NULL；`analysis.benchmarks` 的 `adjustment_basis` 与 `dataset_hash` 进登记身份。本文件仍是 **DDL 唯一真相源**。
 
@@ -101,7 +104,11 @@ verified-by: 2026-12-08 V3.0 M4 T5（`ANA-V3-M4-INCREMENT-REPORT`）：§1 的 `
 - **2026-12-08（V3 M3 收口 P0-B）**：再补 M2 的 `batch_event_diff` / `investment_validation` / `technical_validation` 与 M3 的 `dual_run_diff` / `actual_vs_expected` / `revalidation_trigger`（十三值）。
 - **2026-12-08（V3 M4 T5，`ANA-V3-M4-INCREMENT-REPORT`）**：末尾再接一对 DROP + ADD，补 `model_evaluation`（模型评估的扣费后增量 / 漂移 / 归因报告），
   `reports_analysis_type_check` 与 `internal/analysis/model.go` 的 **14 个** `AnalysisType` 常量同源。护栏同前（`TestAnalysisTypeCheckCoversModelConstants` + 真库 `TestPGAcceptsAllAnalysisTypes`）。
-  同批登记了**迁移链回放缺陷**（见 §1 末注）：中间快照语句在「库里已有更新类型行」时会拒，修复属独立 DDL 单。
+  同批登记了**迁移链回放缺陷**（见 §1 末注）：中间快照语句在「库里已有更新类型行」时会拒。
+- **2026-12-08（`ANA-MIGRATION-REPLAY-ORDER`）**：修复上一行登记的缺陷——三条 `analysis_type` 快照统一改为
+  `ADD CONSTRAINT … NOT VALID`，并新增链尾 `VALIDATE CONSTRAINT reports_analysis_type_check` 收敛（对最终 14 值校验存量行）。
+  非空库重放由红转绿（`TestPGMigrateIdempotent` / `TestG2MigrationReplayIsStable`）；新增 `TestPGAnalysisTypeCheckIsValidated`
+  钉「约束已校验」这一状态（删掉末尾 `VALIDATE` 时唯一会红的用例）。**最终约束形状不变**。
 - 结构变更的同步义务：本文件 + `docs/ARCHITECTURE.md` 的「数据归属」节必须同一次提交里更新。
 
 ## 5. 待定
