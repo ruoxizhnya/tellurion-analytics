@@ -239,7 +239,7 @@ verified-by: 2026-12-01 v2.0 W3 `ANALYTICS-V2-W3-WFA-SUMMARY`（`I-V27.P5/P6` / 
 
 > 来源：`tellurion-docs:docs/design/v3-0-m3-implementation-design.md` §4 / §7 / §9（T4 / T9 / T14）；用户 2026-12-08 授权 M3。三单均只做**内容寻址只读报告**：零 DDL、零写回、不重算 core 指标（ADR-048）。报告模式沿用 M2 T6a `internal/analysis/batch_event_diff_report.go` 的 `report_ref + report_hash`。
 
-### ANA-V3-M3A-DIFF-REPORT · 双跑差异报告（四类归因）[P0] ⬜
+### ANA-V3-M3A-DIFF-REPORT · 双跑差异报告（四类归因）[P0] ✅ 2026-12-08（`a6cda58`）
 
 - **① 目标**：新增 `internal/analysis/dual_run_diff_report.go`：消费双跑日账 / 差异结论，产出内容寻址只读报告；未归因落 `inconclusive`，不得标 `consistent`（设计 §4.1、§9.1 T4）。
 - **② 上下文**：差异结论与容差形状来自 `CT-V3-M3-DUALRUN-SHAPES`（消费时升 contracts pin）；归因四类（cost/timing/constraint/approximation）沿用 M1 词表；持久化 / 回读模式照抄 `batch_event_diff_report.go`。
@@ -247,6 +247,7 @@ verified-by: 2026-12-01 v2.0 W3 `ANALYTICS-V2-W3-WFA-SUMMARY`（`I-V27.P5/P6` / 
 - **④ 约束与非目标**：不重算指标、不判定状态迁移、不改 core 报告面；不建第二套归因词表。
 - **⑤ 验收**：`go build ./...` / `go vet ./...` / `gofmt -l .` 空 / `go test ./... -count=1 -p 1` 全绿；同输入两次 hash 相等；无归因 `inconclusive`。破坏验证 2 条（无归因标 consistent / 报告 hash 不稳）。
 - **⑥ 边界**：报告在本仓；控制面归 orchestration；执行与对比归 core；形状归 contracts。
+- **收口（2026-12-08，`a6cda58`）**：`internal/analysis/dual_run_diff_report.go` + 两端点（`POST /api/analysis/dual-run-diff`、`GET …/dual-run-diff-report?report_ref=`）；pin `v0.29.0`；两条破坏验证（无归因标 consistent / hash 掺时间戳）真红真还原。**已知缺口**：`analysis.reports.analysis_type` 的 DDL CHECK 未扩 `dual_run_diff`（零 DDL 约束），已登记 `docs/db-schema.md`，需独立 DDL 单。
 
 ### ANA-V3-M3B-FIVE-DIM-REPORT · 五维 TCA / 漂移 / 归因报告 [P1] ⬜
 
