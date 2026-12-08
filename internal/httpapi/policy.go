@@ -10,7 +10,7 @@ import kithttp "github.com/ruoxizhnya/tellurion-kit/auth/httpadapter"
 //
 // service 档（裁-17）：`service` 是**服务间**角色（core 代机器调本仓时用），不是
 // 「比 admin 低一档」的人角色——它与人角色**正交**，只在本仓「分析服务」这一条
-// 服务间链路上开：本仓 17 条端点（14 条分析面 + 3 条 M0 LabelSpec 内部面）**全部**
+// 服务间链路上开：本仓 19 条端点（16 条分析面 + 3 条 M0 LabelSpec 内部面）**全部**
 // 是分析计算 / 报告读取 / 研究产物登记与读回，**没有任何**审批、
 // 留痕、配置或交易端点（对比 risk 的 `/audit` + `approve` + `breakers`、core 的
 // `/api/execution/orders`），所以不存在「机器凭证代劳人的责任动作」这条风险。
@@ -41,6 +41,10 @@ var analyticsPolicy = kithttp.MustNewPolicy(map[string]kithttp.Rule{
 	// 只读回读按 `report_ref` 取同一份报告，读档 viewer。
 	"POST /api/analysis/dual-run-diff":       {Roles: []string{"trader", "admin", "service"}},
 	"GET /api/analysis/dual-run-diff-report": {Roles: []string{"viewer", "trader", "admin", "service"}},
+	// V3.0 M3b T9：五维「实际 vs 预期」报告。写 = 落内容寻址报告（不改上游），与其它
+	// 报告出口同档；只读回读按 `report_ref` 取同一份报告，读档 viewer。
+	"POST /api/analysis/actual-vs-expected":       {Roles: []string{"trader", "admin", "service"}},
+	"GET /api/analysis/actual-vs-expected-report": {Roles: []string{"viewer", "trader", "admin", "service"}},
 
 	"GET /api/analysis/reports/{id}":        {Roles: []string{"viewer", "trader", "admin", "service"}},
 	"GET /api/analysis/reports/{id}/export": {Roles: []string{"viewer", "trader", "admin", "service"}},

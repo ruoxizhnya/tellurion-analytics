@@ -12,15 +12,15 @@ import (
 	"tellurion-analytics/internal/analysis"
 )
 
-// TestRouteTableEqualsPolicyTable 是本仓的鉴权守卫：17 个注册路由与策略表必须
+// TestRouteTableEqualsPolicyTable 是本仓的鉴权守卫：19 个注册路由与策略表必须
 // 双向一一对应。漏登策略 / 表里写了不存在的路由都会红。
 func TestRouteTableEqualsPolicyTable(t *testing.T) {
 	srv := New(nil)
 	routes := srv.routePatterns()
 	policy := PolicyEntries()
 
-	if len(routes) != 17 {
-		t.Fatalf("route table has %d entries, want 17: %v", len(routes), routes)
+	if len(routes) != 19 {
+		t.Fatalf("route table has %d entries, want 19: %v", len(routes), routes)
 	}
 	if len(routes) != len(policy) {
 		t.Fatalf("route table has %d entries, policy has %d", len(routes), len(policy))

@@ -114,7 +114,7 @@ func TestPolicy_ServiceRoleCoexistsWithHumanRoles(t *testing.T) {
 	}
 }
 
-// TestPolicy_ServiceRoleDeclaredOnEveryRoute 钉住 service 的**作用域**：本仓 17 条端点
+// TestPolicy_ServiceRoleDeclaredOnEveryRoute 钉住 service 的**作用域**：本仓 19 条端点
 // 全部声明 service。
 //
 // 这条与「将来新增端点」的关系：新端点若**不**开 service，本用例红 ⇒ 逼着做一次
@@ -123,12 +123,14 @@ func TestPolicy_ServiceRoleCoexistsWithHumanRoles(t *testing.T) {
 // 端点上）是同一条纪律的两面：一个钉「不许多开」，一个钉「不许漏开」。
 func TestPolicy_ServiceRoleDeclaredOnEveryRoute(t *testing.T) {
 	policy := PolicyEntries()
-	// 17 = 14 条分析面（7 个计算端点 + 1 条批/事件差异报告出口 + 2 条双重复核报告出口
-	//      + 1 条双跑差异报告出口 + 1 条按 report_ref 的报告回读 + 2 个报告读取/导出）
+	// 19 = 16 条分析面（7 个计算端点 + 1 条批/事件差异报告出口 + 2 条双重复核报告出口
+	//      + 1 条双跑差异报告出口 + 1 条按 report_ref 的双跑报告回读
+	//      + 1 条五维实际 vs 预期报告出口 + 1 条按 report_ref 的五维报告回读
+	//      + 2 个报告读取/导出）
 	//      + 3 条 M0-01 LabelSpec 内部面（1 写 + 2 读）。
 	// 端点数变了先改本用例：这是「新端点必须显式表态 role」的闸。
-	if len(policy) != 17 {
-		t.Fatalf("策略表有 %d 条端点，want 17 —— 端点数变了先改本用例", len(policy))
+	if len(policy) != 19 {
+		t.Fatalf("策略表有 %d 条端点，want 19 —— 端点数变了先改本用例", len(policy))
 	}
 	for route, rule := range policy {
 		declared := false

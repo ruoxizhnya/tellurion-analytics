@@ -51,7 +51,7 @@ verified-by: 2026-12-06 V3.0 M0-01（LabelSpec owner 纵切）：§1 增 `analys
 
 **已知缺口：`analysis_type` CHECK 与新增报告类型（2026-12-08 登记）**：`analysis.reports.analysis_type` 的 CHECK 目前只允许
 `metrics / benchmark / attribution / sensitivity / montecarlo / correlation / walkforward`（§4 的 DROP+ADD 那一对）。代码侧的报告类型
-已有四个新取值（`batch_event_diff`、`investment_validation`、`technical_validation`、`dual_run_diff`，分别随 V3.0 M2 T6a / T6b 与 M3a T4 引入），
+已有五个新取值（`batch_event_diff`、`investment_validation`、`technical_validation`、`dual_run_diff`、`actual_vs_expected`，分别随 V3.0 M2 T6a / T6b、M3a T4 与 M3b T9 引入），
 它们都按「落既有 `analysis.reports`、零 DDL」的口径落地，**尚未扩进 CHECK**——PG Store 落这些类型的行会被约束拒绝（`Memory` 与 wire / 领域用例不受影响）。
 扩 CHECK 是**独立的 DDL 单**（`ALTER … DROP CONSTRAINT` + `ADD CONSTRAINT`，同批改本文件与 `internal/analysis/ddl.go`），
 不塞进「零 DDL 的内容寻址报告」单里。

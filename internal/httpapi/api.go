@@ -14,7 +14,7 @@ import (
 // MaxBodyBytes 是单个请求体上限。分析请求只有小 JSON（网格除外，1 MiB 足够）。
 const MaxBodyBytes = 1 << 20
 
-// Server 是分析服务的 HTTP 面（17 个端点，docs/api-schema.md §1 / §9）。
+// Server 是分析服务的 HTTP 面（19 个端点，docs/api-schema.md §1 / §9）。
 //
 // 未接线的上游端口由 Service fail-closed 成 503 dependency_unavailable；
 // 所有端点都过鉴权闸（裁-15 / docs/ARCHITECTURE.md §9.7 R6）。
@@ -81,6 +81,10 @@ func (s *Server) routes() []routeSpec {
 		{"POST /api/analysis/dual-run-diff", s.dualRunDiff},
 		// 只读回读：按 `report_ref` 取回同一份报告并复算 `report_hash`。
 		{"GET /api/analysis/dual-run-diff-report", s.getDualRunDiffReport},
+		// V3.0 M3b T9：五维「实际 vs 预期」TCA / 漂移 / 归因的内容寻址报告
+		// （消费契约 `monitor.ActualVsExpected`；缺证据的章节如实 unavailable）。
+		{"POST /api/analysis/actual-vs-expected", s.actualVsExpected},
+		{"GET /api/analysis/actual-vs-expected-report", s.getActualVsExpectedReport},
 		{"GET /api/analysis/reports/{id}", s.getReport},
 		{"GET /api/analysis/reports/{id}/export", s.exportReport},
 		// V3.0 M0-01：LabelSpec owner 纵切（设计 §7.3）。内部面，不是对外分析端点。
@@ -393,6 +397,56 @@ func (s *Server) getDualRunDiffReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view, err := s.svc.GetDualRunDiffReport(r.Context(), ref)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"report_id":     view.Report.ReportID,
+		"run_id":        view.Report.RunID,
+		"analysis_type": view.Report.AnalysisType,
+		"status":        view.Report.Status,
+		"report":        json.RawMessage(view.Report.Body),
+		"report_ref":    view.ReportRef,
+		"report_hash":   view.ReportHash,
+	})
+}
+
+// actualVsExpected 是 V3.0 M3b T9 的五维「实际 vs 预期」报告端点（**同步、持久化**）。
+//
+// 请求 = 五维快照输入（`analysis.ActualVsExpectedInput`，内含契约
+// `monitor.ActualVsExpected`，严格解码）；响应 = 公共信封 + 报告体（逐快照汇总 /
+// 五维覆盖 / 容差分布 / TCA / 漂移 / 归因章节 / 窗口结论）+ 端点级 `report_ref` /
+// `report_hash`。坐标不进报告体：`report_hash` 是报告体的指纹，写进体里就是自指。
+func (s *Server) actualVsExpected(w http.ResponseWriter, r *http.Request) {
+	var req analysis.ActualVsExpectedInput
+	if err := decodeBody(w, r, &req); err != nil {
+		writeInvalidParams(w, err)
+		return
+	}
+	sub, err := s.svc.ActualVsExpectedReport(r.Context(), req)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var payload analysis.ActualVsExpectedPayload
+	writeMerged(w, sub.Report, &payload, map[string]any{
+		"report_ref":  sub.ReportRef,
+		"report_hash": sub.ReportHash,
+	})
+}
+
+// getActualVsExpectedReport 是按 `report_ref` 的只读回读（`?report_ref=analysis://...`）。
+//
+// 用查询参数而不是路径段：`report_ref` 自带 `://`，塞进路径会被 URL 编码成一段难读的
+// 转义串。回读时 `report_hash` 从已存报告体复算，不是另存的一份。
+func (s *Server) getActualVsExpectedReport(w http.ResponseWriter, r *http.Request) {
+	ref := r.URL.Query().Get("report_ref")
+	if ref == "" {
+		writeInvalidParams(w, errors.New("report_ref is required"))
+		return
+	}
+	view, err := s.svc.GetActualVsExpectedReport(r.Context(), ref)
 	if err != nil {
 		writeError(w, err)
 		return

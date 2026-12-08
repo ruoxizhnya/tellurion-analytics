@@ -142,6 +142,10 @@ const (
 	// run_id 列放的是 `dual_run_id`；窗口 / 容差引用 / 生成元数据进 params_hash，
 	// 逐日规范化记录进 input_hash。
 	TypeDualRunDiff AnalysisType = "dual_run_diff"
+	// TypeActualVsExpected 是五维「实际 vs 预期」TCA / 漂移 / 归因报告
+	// （V3.0 M3b T9 / 设计 §9.2 T9）。run_id 列放的是 `paper_id`（被监控的
+	// ForwardPaper 身份）；窗口 / 生成元数据进 params_hash，规范化快照与证据章节进 input_hash。
+	TypeActualVsExpected AnalysisType = "actual_vs_expected"
 )
 
 // Report 是 analysis.reports 的一行。
