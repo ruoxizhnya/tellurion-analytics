@@ -1,12 +1,12 @@
 ---
 status: active
-last-verified: 2026-12-07
-verified-by: 2026-12-07 V3.0 M2 T6b：新增 `POST /api/analysis/investment-validation` 与 `POST /api/analysis/technical-validation`——投资 / 技术双重复核**证据链报告**持久化（同一 C-6 模式：内容寻址、复用既有 `analysis.reports`、`report_ref = analysis://investment-validation-reports/<report_id>` / `analysis://technical-validation-reports/<report_id>`）；复核清单两条链各 5 项**闭集**（缺项必须显式 `absent` 条目）；`review_status` 由 items 机械派生（unavailable 优先 > absent ⇒ incomplete > complete），**不走调用方自报**；报告只产证据链、**不产批准**（结论四态归 orchestration 复核声明，C-4）；端点面 13 → 15 条（12 条分析面 + 3 条内部面）；wire 键 `review_status` 与信封作业态 `status` 分名。此前：2026-12-07 V3.0 M2 T6a（裁决 C-6）：新增 `POST /api/analysis/batch-event-diff`——M1 差异归因结果**先持久化**成内容寻址报告（`report_ref = analysis://batch-event-diff-reports/<report_id>`，`report_hash` = 报告体结构体 canonical sha256），复用既有 `analysis.reports`（`analysis_type=batch_event_diff`，**无新表 / 零 DDL**）；三态结论原样、`inconclusive` 必带非空 `unattributed[]`；端点面 12 → 13 条（10 条分析面 + 3 条内部面）。此前：2026-12-06 V3.0 M0-01（以设计 `f435309` 为准复核）：新增 §9「LabelSpec owner 内部面」——三条内部端点、canonical/hash（**排除 `content_hash` / `created_at`**）、引用三分型（对象引用 / 版本化外部引用 / 可空外部引用）、闭集与失败码（`unknown_field` / `unknown_enum` / `unknown_ref` / `hash_mismatch` / `label_spec_not_found` / `label_spec_conflict`）；此前：2026-12-04 I-V40.P4 / E-V40-2：新增 §8「技能诊断产物 `SkillReport` v1」——schema id `analysis.skill_report` / 版本 `v1`，字段与 fail-closed 判据、owner（本仓）、版本策略与门禁锚点；此前：2026-12-01 B2 前置腿（影子对照证据载荷改用 `tellurion-contracts/evidence`，`v0.18.0`）：新增 §6.4.1「窄例外：证据载荷」——owner 是 orchestration 的证据账本（不是 analysis DTO），白名单只含该包；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§1 correlation 增滚动判定入参 / 响应（`rolling[]` / `max_corr` / `pass` / `method_version`）与口径默认值（窗口 60 / 步长 20 / 最小有效样本 40 / 阈值 0.5），§2 词表新增 `409 insufficient_sample`，§3 写明滚动参数进 `params_hash` 且纯矩阵模式哈希形状不变；此前：2026-11-12 AN-REPORT-CONFLICT-409：§2 词表新增写侧 `409 report_conflict`（同 `report_id` 已 completed 且内容不同），§3 写死「同键同内容 no-op / 异内容 409 不可重试」；2026-11-11 代码-文档对齐审计（kit pin v0.1.4→v0.2.0、R2 owner/形状口径、QT-43 引用改指归档）；2026-11-10 R1 偏差①收口（core K4 三态码 + 本仓按契约 code 映射，§6.1；§2.2 表补 409 两码来源）；2026-11-07 SVC-AN-G4 补五类上游失败（401 / 404 / 409 / 503 / 超时）的本仓返回码与重试口径（§2.2，超时 = 出站 10s context 上界）；2026-11-07 SVC-AN-G1 补 `GET /readyz`（就绪探针：PG + 迁移 + 上游装配，无鉴权不限流）、按身份限流（429 `rate_limited`）、上游 4xx/5xx 映射表（§2.1）、幂等语义写死（§3）与「无列表面」声明（§1）；2026-10-26 H6（R2 owner 落本仓 + 触发条件成文于 §6.4；`service` 服务间角色入策略表，ADR-0004）与 SVC-AN-G0（`GET /healthz`）
+last-verified: 2026-12-08
+verified-by: 2026-12-08 V3.0 M3a T4：新增 `POST /api/analysis/dual-run-diff` 与 `GET /api/analysis/dual-run-diff-report?report_ref=...`——双跑日账（契约 `dualrun.DailyRecord`）落内容寻址报告（`report_ref = analysis://dual-run-diff-reports/<report_id>`，复用既有 `analysis.reports`，`analysis_type=dual_run_diff`，**零 DDL / 零写回**）；四类归因覆盖逐类可复核，超差未归因 ⇒ 该日与窗口都 `inconclusive`；任一链不可用 ⇒ 该日原样 `unavailable`（净值保持 null）；端点面 15 → 17 条（14 条分析面 + 3 条内部面）；contracts pin `v0.25.1` → `v0.29.0`（新增 `dualrun` 窄例外）。此前：2026-12-07 V3.0 M2 T6b：新增 `POST /api/analysis/investment-validation` 与 `POST /api/analysis/technical-validation`——投资 / 技术双重复核**证据链报告**持久化（同一 C-6 模式：内容寻址、复用既有 `analysis.reports`、`report_ref = analysis://investment-validation-reports/<report_id>` / `analysis://technical-validation-reports/<report_id>`）；复核清单两条链各 5 项**闭集**（缺项必须显式 `absent` 条目）；`review_status` 由 items 机械派生（unavailable 优先 > absent ⇒ incomplete > complete），**不走调用方自报**；报告只产证据链、**不产批准**（结论四态归 orchestration 复核声明，C-4）；端点面 13 → 15 条（12 条分析面 + 3 条内部面）；wire 键 `review_status` 与信封作业态 `status` 分名。此前：2026-12-07 V3.0 M2 T6a（裁决 C-6）：新增 `POST /api/analysis/batch-event-diff`——M1 差异归因结果**先持久化**成内容寻址报告（`report_ref = analysis://batch-event-diff-reports/<report_id>`，`report_hash` = 报告体结构体 canonical sha256），复用既有 `analysis.reports`（`analysis_type=batch_event_diff`，**无新表 / 零 DDL**）；三态结论原样、`inconclusive` 必带非空 `unattributed[]`；端点面 12 → 13 条（10 条分析面 + 3 条内部面）。此前：2026-12-06 V3.0 M0-01（以设计 `f435309` 为准复核）：新增 §9「LabelSpec owner 内部面」——三条内部端点、canonical/hash（**排除 `content_hash` / `created_at`**）、引用三分型（对象引用 / 版本化外部引用 / 可空外部引用）、闭集与失败码（`unknown_field` / `unknown_enum` / `unknown_ref` / `hash_mismatch` / `label_spec_not_found` / `label_spec_conflict`）；此前：2026-12-04 I-V40.P4 / E-V40-2：新增 §8「技能诊断产物 `SkillReport` v1」——schema id `analysis.skill_report` / 版本 `v1`，字段与 fail-closed 判据、owner（本仓）、版本策略与门禁锚点；此前：2026-12-01 B2 前置腿（影子对照证据载荷改用 `tellurion-contracts/evidence`，`v0.18.0`）：新增 §6.4.1「窄例外：证据载荷」——owner 是 orchestration 的证据账本（不是 analysis DTO），白名单只含该包；此前：2026-11-30 ANALYTICS-V2-P1C-ROLLING-CORRELATION：§1 correlation 增滚动判定入参 / 响应（`rolling[]` / `max_corr` / `pass` / `method_version`）与口径默认值（窗口 60 / 步长 20 / 最小有效样本 40 / 阈值 0.5），§2 词表新增 `409 insufficient_sample`，§3 写明滚动参数进 `params_hash` 且纯矩阵模式哈希形状不变；此前：2026-11-12 AN-REPORT-CONFLICT-409：§2 词表新增写侧 `409 report_conflict`（同 `report_id` 已 completed 且内容不同），§3 写死「同键同内容 no-op / 异内容 409 不可重试」；2026-11-11 代码-文档对齐审计（kit pin v0.1.4→v0.2.0、R2 owner/形状口径、QT-43 引用改指归档）；2026-11-10 R1 偏差①收口（core K4 三态码 + 本仓按契约 code 映射，§6.1；§2.2 表补 409 两码来源）；2026-11-07 SVC-AN-G4 补五类上游失败（401 / 404 / 409 / 503 / 超时）的本仓返回码与重试口径（§2.2，超时 = 出站 10s context 上界）；2026-11-07 SVC-AN-G1 补 `GET /readyz`（就绪探针：PG + 迁移 + 上游装配，无鉴权不限流）、按身份限流（429 `rate_limited`）、上游 4xx/5xx 映射表（§2.1）、幂等语义写死（§3）与「无列表面」声明（§1）；2026-10-26 H6（R2 owner 落本仓 + 触发条件成文于 §6.4；`service` 服务间角色入策略表，ADR-0004）与 SVC-AN-G0（`GET /healthz`）
 ---
 
 # API Schema — tellurion-analytics
 
-> **实现状态（2026-12-07）**：15 个端点全部在 `internal/httpapi` 落盘（12 条分析面 + 3 条 M0 LabelSpec 内部面）；计算面在 `internal/analysis`（纯函数）；**PG Store、启动迁移与四个上游适配器已接线**（`cmd/analyticsservice` 的 `-dsn` / `-core-url` / `-data-url` / `-artifact-url` / `-orchestration-url`，各自也可用同名 `ANALYTICS_*` 环境变量）。
+> **实现状态（2026-12-08）**：17 个端点全部在 `internal/httpapi` 落盘（14 条分析面 + 3 条 M0 LabelSpec 内部面）；计算面在 `internal/analysis`（纯函数）；**PG Store、启动迁移与四个上游适配器已接线**（`cmd/analyticsservice` 的 `-dsn` / `-core-url` / `-data-url` / `-artifact-url` / `-orchestration-url`，各自也可用同名 `ANALYTICS_*` 环境变量）。
 > **未配置的端口**仍 fail-closed 成 `503 dependency_unavailable`，**不伪造结果、不返回空报告**。sensitivity 的父作业队列（X5b / W6）已接：提交建 pending 报告，`GET /reports/{id}` 轮询父汇总并逐点回填。可用性取决于部署配置（历史施工记录见 `docs/archive/tasks-archive-2026-11.md` 的 QT-43 / W8）。
 
 > **契约地位**：HTTP，**全部只读语义**（POST 表示"提交计算"，不改上游）。重计算走异步 job。
@@ -15,7 +15,7 @@ verified-by: 2026-12-07 V3.0 M2 T6b：新增 `POST /api/analysis/investment-vali
 > **请求 / 响应形状**：本文只冻结**路径、错误码、幂等与兼容**；逐端点的目标签名、DTO 字段与版本策略见 `ARCHITECTURE.md` §9（M8 接口对表），两处必须同步改，不复制形状。
 > **鉴权（2026-10-25 已接线，ADR-0003；2026-10-26 加 `service` 档，ADR-0004）**：机制在 kit `auth/httpadapter`（Bearer → `Parse` →
 > `kind=access` → 角色 any-of；`v0.1.4` 起 `role=service` 不再要求 subject 是 `int64`，否则裁-17 的 `sub=service:<repo>` 在本仓恒 401；本仓 pin `v0.2.0`），策略表在本仓 `internal/httpapi/policy.go`；**15 条端点全部**过闸且 fail-closed：
-> 未装配 Authorizer → 503，无凭证 / 坏 token → 401，越权 → 403。11 个 POST = trader（+ admin + **service**），4 个 GET = viewer（+ trader + admin + **service**）。
+> 未装配 Authorizer → 503，无凭证 / 坏 token → 401，越权 → 403。**17 条端点全部**过闸且 fail-closed：12 个 POST = trader（+ admin + **service**），5 个 GET = viewer（+ trader + admin + **service**）。
 > 无 secret + 无显式声明 + 回环 = 第 2 态（读公开、写 `503 auth_unavailable`），非回环 = **拒绝启动**；无 secret + 显式声明 = 任何绑定放开（启动 WARN）。现状登记见 §7。
 > **前置现状**：sensitivity 的父作业队列走 G7/X5b（`tellurion-orchestration` QT-44，**W6 已落**）；结果读取走 core 的 **R1 持久读面**（B6-3 `8537ffd`，2026-10-25：`backtest_jobs.result_status` 是 `status` 的唯一权威；`completed` 且 `invalid` 仍返 200（本仓映射 409 `run_result_invalid`），2026-11-10 K4 / 裁决 ⑲ 起 pending/running → 409 `run_result_incomplete`、failed → 409 `run_result_failed`，偏差见 §6.1）；基准走 X1b（已落）；holdings / 因子暴露走 interim artifact 面（R2 的 **DTO owner 已裁 = 本仓**，消费端形状冻结在 §6.2；wire 面仍 interim）。缺依赖即报错，不降级出假报告。
 
@@ -33,6 +33,8 @@ verified-by: 2026-12-07 V3.0 M2 T6b：新增 `POST /api/analysis/investment-vali
 | POST | `/api/analysis/batch-event-diff` | M1 差异归因输入（`definition_hash` / 两侧 run 坐标 / 两侧 metrics / `tolerance` / `attributions`）→ **同步**落内容寻址报告，追加 `report_ref` / `report_hash`；结论三态 + `unattributed[]`（V3.0 M2 T6a / 裁决 C-6） |
 | POST | `/api/analysis/investment-validation` | 投资复核链输入（`chain="investment"` / `definition_hash` / 复核清单**恰好 5 项**）→ **同步**落内容寻址报告，追加 `report_ref` / `report_hash`；`review_status` 由 items 机械派生（V3.0 M2 T6b） |
 | POST | `/api/analysis/technical-validation` | 技术复核链输入（`chain="technical"` / `definition_hash` / 复核清单**恰好 5 项**）→ **同步**落内容寻址报告，追加 `report_ref` / `report_hash`；`review_status` 由 items 机械派生（V3.0 M2 T6b） |
+| POST | `/api/analysis/dual-run-diff` | 双跑日账输入（`dual_run_id` / 两条定义 hash / `tolerance_ref` / 窗口 / 生成元数据 / `days[]` = 契约 `dualrun.DailyRecord`）→ **同步**落内容寻址报告，追加 `report_ref` / `report_hash`；四类归因覆盖 + 未归因落 `inconclusive`（V3.0 M3a T4） |
+| GET | `/api/analysis/dual-run-diff-report?report_ref=...` | 按 `report_ref` 只读回读双跑差异报告（同一份 body + 复算的 `report_hash`）（V3.0 M3a T4） |
 | GET | `/api/analysis/reports/{id}` | 报告（JSON / HTML） |
 | GET | `/api/analysis/reports/{id}/export?format=html\|csv` | 导出（**pdf 已裁为非目标**，见 `ARCHITECTURE.md` §9.7 R5） |
 | POST | `/internal/research/labels` | **内部写面**（V3.0 M0-01）：登记不可变 `LabelSpec` 版本，`{...label_spec, content_hash}` → 读回形状 + `created_at`；hash 由服务端重算（§9） |
@@ -110,6 +112,20 @@ verified-by: 2026-12-07 V3.0 M2 T6b：新增 `POST /api/analysis/investment-vali
 - **存储**：落**既有** `analysis.reports` 一行（`analysis_type='investment_validation'` / `'technical_validation'`，`run_id` 列放 `definition_hash`——复核没有 run 概念，不造 run id）。**无新表、零 DDL**。本仓不重算指标、不读 core、不写编排侧证据——报告只聚合调用方给的坐标。
 - **可执行锚点**：`TestInvestmentValidationReportEndpoint`、`TestTechnicalValidationReportEndpoint`（wire，含「自报 status 被严格解码拒掉」）；`TestReviewChainReportStatusDerivedFromItems`、`TestReviewChainReportPersistsAndReplays`、`TestReviewChainReportRejectsMissingItem`、`TestReviewChainReportRejectsPresentWithoutRef`、`TestReviewChainReportRejectsBadDefinitionHash`（领域）。
 
+**dual-run-diff 的报告出口（2026-12-08，V3.0 M3a T4）**：
+
+> 设计：`tellurion-docs:docs/design/v3-0-m3-implementation-design.md` §4.1（`DailyRecord` / `DiffConclusion`）、§6（三态与 fail-closed）、§7（analytics 内容寻址报告 + 只读端点）、§9.1 T4。持久化外壳照 M2 T6a 同一模式（`internal/analysis/dual_run_diff_report.go`）；形状本体在 contracts `dualrun`（本仓不复制 parallel 形状）。
+
+- **本仓只汇总、不判定**：容差判定与逐日结论归 core T3；本仓不重算指标、不做状态迁移，只核对「上游给的逐日结论是否自相矛盾」并落报告。
+- **请求**（严格解码、拒未知字段）：`dual_run_id`（32 位小写 hex）、`candidate_definition_hash` / `authority_definition_hash`（64 位小写 hex）、`tolerance_ref`（非空）、`window_start` / `window_end`（`YYYY-MM-DD`，闭区间，start ≤ end）、`generated_by`（非空）、`generated_at`（UTC 秒、`Z` 结尾，不带小数位）、`days[]`（≥1 条契约 `dualrun.DailyRecord`；`dual_run_id` 必须与报告一致、`trading_day` 落在窗口内且不重复）。缺项 / 越界 / 未知枚举 / 未知字段一律 `400 invalid_params`。
+- **强制规则**（fail-closed）：① 存在超差但没有归因 ⇒ 该日只能是 `inconclusive`（宣称 `consistent` 是自相矛盾）；② 任一链 `status != ok` ⇒ 该日原样保留 `unavailable`，净值保持 `null`（不折算 0）；③ `consistent` 日不得带 `exceed_items`（契约钉住）；④ 窗口级结论按 `unavailable > inconclusive > inconsistent_attributed > consistent` 取——任一天不可用 / 未归因，窗口就不宣称一致。
+- **响应**：公共信封（`report_id` / `run_id=dual_run_id` / `analysis_type=dual_run_diff` / `status=completed`）+ 报告体（`days[]` 按交易日升序、每日带契约行指纹 `day_hash`；`summary` = 四值结论计数、逐条 `exceed_items`（`trading_day` / `dimension` / `metric` / `actual` / `expected` / `delta`）、四类归因覆盖 `attribution_coverage`（cost / timing / constraint / approximation 的引用日数 + `unused[]`）、窗口 `conclusion`）+ 端点级 `report_ref` / `report_hash`。坐标不进报告体（防 `report_hash` 自指）。
+- **内容寻址**：`report_id` = 既有 `ReportID(run_id=dual_run_id, analysis_type, params_hash, input_hash, seed=nil, metrics_version)`；`params_hash` = 身份 + 窗口 + `tolerance_ref` + 生成元数据 + `caliber`；`input_hash` = 规范化后的逐日记录（日序 / 决策号 / 超差条目 / 归因均排集合序）。`report_ref = analysis://dual-run-diff-reports/<report_id>`，`report_hash` = 报告体结构体 canonical 的 sha256（既有 `hashJSON`，不用 JSONB 落库字节）。
+- **只读回读**：`GET /api/analysis/dual-run-diff-report?report_ref=...` 按 ref 取回同一份报告并复算 `report_hash`；`GET /api/analysis/reports/{id}` 仍可读同一行（path 与 ref 指向同一份）。ref 指向别的报告族 / 别的报告类型 ⇒ `404 report_not_found`。
+- **存储**：落**既有** `analysis.reports` 一行（`analysis_type='dual_run_diff'`）。**无新表、零 DDL、零写回上游**。
+- **幂等**：同输入两次 ⇒ 同 `report_id` / 同 `report_ref` / 同 `report_hash`、响应体逐字节一致，第二次走重放不重复落行；换逐日事实 / 换窗口 / 换生成时刻 ⇒ 新报告。
+- **可执行锚点**：`TestDualRunDiffReportPersistsAndIsRefAddressable`、`TestDualRunDiffReportDeterministic`、`TestDualRunDiffReportRejectsInvalidInput`（wire）；`TestDualRunDiffReportHashIsDeterministic`、`TestDualRunDiffUnattributedExceedIsInconclusive`、`TestDualRunDiffUnavailableDayIsPreserved`、`TestDualRunDiffRejectsInvalidInput`、`TestDualRunDiffReportRefAddressable`、`TestDualRunDiffReplayDoesNotReland`（领域）。
+
 **错误体（本轮契约化）**：`run_result_incomplete` 的响应带机器可读 `missing`（缺哪个输入），取值词表见 §6；其他错误码不带该字段。调用方**不应**解析 `error` 文本。
 
 **montecarlo 的合成数据用途纪律（2026-12-01，v2 W4 / I-V14.P6）**：
@@ -127,7 +143,7 @@ verified-by: 2026-12-07 V3.0 M2 T6b：新增 `POST /api/analysis/investment-vali
 | 无凭证 / token 过期 | 401 `unauthenticated` | 不重试，补齐凭证。✅ 全部端点（2026-10-25） |
 | 角色不足（读 viewer / 写 trader / 服务间 service） | 403 `forbidden` | 不重试。✅ 全部端点（2026-10-25；`service` 档 2026-10-26） |
 | 鉴权闸未装配 | 503 `auth_unavailable` | 不重试；服务端装配问题。✅ |
-| 请求体 / 参数非法（含 `n<=0`、空网格、ID 数越界、batch-event-diff 缺 `definition_hash` / 非 64 位小写 hex / 缺 run 坐标 / 未归因却宣称一致；双链报告错链 / 缺项省略 / 闭集外项 / present 缺 `ref`+`hash` / `absent`·`unavailable` 带坐标或缺 note / `definition_hash` 非 64 hex / 自报 `status` 未知字段） | 400 `invalid_params` | 修正后重试 |
+| 请求体 / 参数非法（含 `n<=0`、空网格、ID 数越界、batch-event-diff 缺 `definition_hash` / 非 64 位小写 hex / 缺 run 坐标 / 未归因却宣称一致；双链报告错链 / 缺项省略 / 闭集外项 / present 缺 `ref`+`hash` / `absent`·`unavailable` 带坐标或缺 note / `definition_hash` 非 64 hex / 自报 `status` 未知字段；双跑差异缺 `dual_run_id` / 非小写 hex / 缺 `tolerance_ref` / 窗口越界或倒置 / `generated_at` 非 UTC 秒 / `days` 为空·越窗·重复·未知结论枚举） | 400 `invalid_params` | 修正后重试 |
 | 归因方法不支持 | 400 `method_not_supported` | 只接受 `brinson` / `factor` |
 | 缺 `seed`（蒙特卡洛） | 400 `seed_required` | **fail-closed**：没有种子就不算（`seed=0` 是合法显式种子） |
 | `run_id` 不存在 | 404 `run_not_found` | 不返回空报告（空报告会被误读为"零收益"） |
@@ -369,8 +385,10 @@ verified-by: 2026-12-07 V3.0 M2 T6b：新增 `POST /api/analysis/investment-vali
 - **判据**（`TestUpstreamContractOwnerStaysLocal`）：白名单只含
   `github.com/ruoxizhnya/tellurion-contracts/evidence`、`.../research`（V3.0 M0 的
   `LabelSpec` 等四对象纯形状包，ADR-053 D1 认定 ≥2 使用方 ⇒ owner = contracts）与其依赖的
-  `.../engine`（`FillTiming` 词表）；任何**其它** contracts 包仍一律红。
-  放宽白名单必须先改本节与裁决记录。
+  `.../engine`（`FillTiming` 词表），以及 `.../dualrun`（V3.0 M3a 的双跑纯形状包：
+  `DailyRecord` / `DiffConclusion` / `ExceedItem` / `Attribution`，设计 §4.1 定 owner =
+  contracts；本仓只消费形状，不复制 parallel 形状，见 ANA-V3-M3A-DIFF-REPORT）；
+  任何**其它** contracts 包仍一律红。放宽白名单必须先改本节与裁决记录。
 
 ## 7. 鉴权现状登记（2026-10-26）
 
@@ -378,11 +396,11 @@ verified-by: 2026-12-07 V3.0 M2 T6b：新增 `POST /api/analysis/investment-vali
 
 - **代码登记**：`httpapi.AuthStatus = "enforced"`（`internal/httpapi/auth_status.go`）。改鉴权必须同时改这个常量、重写 `TestAuthEnforcedCurrentState`，并同步 docs/api-schema.md §7
   与 docs/TASKS.md——不要只改代码。
-- **事实**：`Server` 的每个端点都过 `requireAuth`（kit `auth/httpadapter`）：未装配 Authorizer → 503，无凭证 / 坏 token → 401，角色不足 → 403。策略表：11 个 POST = trader（+ admin + **service**），4 个 GET = viewer（+ trader + admin + **service**）（`internal/httpapi/policy.go`）。
-- **可执行锚点**：`TestAuthEnforcedCurrentState` —— 15 条路由无凭证一律 401、11 个 POST 的 viewer 一律 403、trader 可执行、viewer 可读；`TestRouteTableEqualsPolicyTable` 钉住路由表 ≡ 策略表。
-- **`service` 服务间角色（2026-10-26，裁-17 / ADR-0004）**：core 代机器调本仓时用 `service` 角色的长期 token。本仓 15 条端点**全部**开这一档——本仓没有审批 / 留痕 / 配置 / 交易端点，不存在「机器凭证代劳人的责任动作」这条风险面（详见 ADR-0004 的理由与代价）。
+- **事实**：`Server` 的每个端点都过 `requireAuth`（kit `auth/httpadapter`）：未装配 Authorizer → 503，无凭证 / 坏 token → 401，角色不足 → 403。策略表：12 个 POST = trader（+ admin + **service**），5 个 GET = viewer（+ trader + admin + **service**）（`internal/httpapi/policy.go`）。
+- **可执行锚点**：`TestAuthEnforcedCurrentState` —— 17 条路由无凭证一律 401、12 个 POST 的 viewer 一律 403、trader 可执行、viewer 可读；`TestRouteTableEqualsPolicyTable` 钉住路由表 ≡ 策略表。
+- **`service` 服务间角色（2026-10-26，裁-17 / ADR-0004）**：core 代机器调本仓时用 `service` 角色的长期 token。本仓 17 条端点**全部**开这一档——本仓没有审批 / 留痕 / 配置 / 交易端点，不存在「机器凭证代劳人的责任动作」这条风险面（详见 ADR-0004 的理由与代价）。
   - **签发与分发不在本仓**：本仓只保证「**有 token 就能用**」——不造 token、不存 token、不分发 token。签发入口是 kit `v0.1.2` 的 `IssueServiceToken`；签发与注入属 core QT-71 与 `deploy/k8s/` 部署清单（**跨仓腿**）。
-  - **守卫**：`TestPolicy_ServiceRoleScope`（service 调 15 条端点都不被闸拦下 + viewer 打 POST 仍 403）、`TestPolicy_ServiceRoleCoexistsWithHumanRoles`（service 与真人角色并列写在同一条 `Roles`）、`TestPolicy_ServiceRoleDeclaredOnEveryRoute`（全表都开，新增端点漏表态即红）。
+  - **守卫**：`TestPolicy_ServiceRoleScope`（service 调 17 条端点都不被闸拦下 + viewer 打 POST 仍 403）、`TestPolicy_ServiceRoleCoexistsWithHumanRoles`（service 与真人角色并列写在同一条 `Roles`）、`TestPolicy_ServiceRoleDeclaredOnEveryRoute`（全表都开，新增端点漏表态即红）。
   - ~~**已知跨仓缺口**：kit `Authenticate` 要求 subject 可解析为 `int64`，裁-17 的 `sub=service:<repo>` 会被判 401。~~ **已于 kit `v0.1.4`（KT-11）修复**：`role=service` 的非数字 subject 不再 401（本仓 `go.mod` 已 pin `v0.2.0`，见 `AGENTS.md` §4）。本仓策略表守卫仍只证「本仓判定正确」，生产 token 能否签发 / 分发归 `tellurion:QT-77`。
 - **限流（2026-11-07，SVC-AN-G1）**：鉴权通过后按身份（用户名，其次 subject；开放访问归同一桶）做令牌桶，默认 **50 rps / burst 200**（`internal/httpapi/limit.go`）；超限 `429 rate_limited` + `Retry-After: 1`。顺序固定「鉴权 → 限流」，因此 `401` / `403` 与 `429` 可区分。锚点 = `TestRateLimitIs429AndDistinctFromAuth`、`TestReadyzIsExemptFromAuthAndRateLimit`；探针 `/healthz`（cmd）与 `/readyz`（httpapi 直接注册）都豁免鉴权与限流。
 - **启动闸与三态（2026-11-12 收紧，同日修正第 3 态）**：`allowInsecure` 来自配置（`AUTH_ALLOW_INSECURE` / `-allow-insecure`，默认 true），不再硬编码。

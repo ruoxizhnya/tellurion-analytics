@@ -14,7 +14,7 @@ import (
 // MaxBodyBytes 是单个请求体上限。分析请求只有小 JSON（网格除外，1 MiB 足够）。
 const MaxBodyBytes = 1 << 20
 
-// Server 是分析服务的 HTTP 面（15 个端点，docs/api-schema.md §1 / §9）。
+// Server 是分析服务的 HTTP 面（17 个端点，docs/api-schema.md §1 / §9）。
 //
 // 未接线的上游端口由 Service fail-closed 成 503 dependency_unavailable；
 // 所有端点都过鉴权闸（裁-15 / docs/ARCHITECTURE.md §9.7 R6）。
@@ -76,6 +76,11 @@ func (s *Server) routes() []routeSpec {
 		// 结论四态（approved / rejected / challenged）归 orchestration 的复核声明（C-4）。
 		{"POST /api/analysis/investment-validation", s.investmentValidation},
 		{"POST /api/analysis/technical-validation", s.technicalValidation},
+		// V3.0 M3a T4：双跑差异的内容寻址报告（消费契约 `dualrun.DailyRecord`；
+		// 写 = 落报告，不改上游；未归因的差异落 inconclusive）。
+		{"POST /api/analysis/dual-run-diff", s.dualRunDiff},
+		// 只读回读：按 `report_ref` 取回同一份报告并复算 `report_hash`。
+		{"GET /api/analysis/dual-run-diff-report", s.getDualRunDiffReport},
 		{"GET /api/analysis/reports/{id}", s.getReport},
 		{"GET /api/analysis/reports/{id}/export", s.exportReport},
 		// V3.0 M0-01：LabelSpec owner 纵切（设计 §7.3）。内部面，不是对外分析端点。
@@ -351,6 +356,55 @@ func (s *Server) reviewChainValidation(w http.ResponseWriter, r *http.Request, p
 	writeMerged(w, sub.Report, &payload, map[string]any{
 		"report_ref":  sub.ReportRef,
 		"report_hash": sub.ReportHash,
+	})
+}
+
+// dualRunDiff 是 V3.0 M3a T4 的双跑差异报告端点（**同步、持久化**）。
+//
+// 请求 = 契约双跑日账（`analysis.DualRunDiffInput`，内含 `dualrun.DailyRecord`，严格解码）；
+// 响应 = 公共信封 + 报告体（逐日结论 / 汇总 / 四类归因覆盖）+ 端点级 `report_ref` /
+// `report_hash`。坐标不进报告体：`report_hash` 是报告体的指纹，写进体里就是自指。
+func (s *Server) dualRunDiff(w http.ResponseWriter, r *http.Request) {
+	var req analysis.DualRunDiffInput
+	if err := decodeBody(w, r, &req); err != nil {
+		writeInvalidParams(w, err)
+		return
+	}
+	sub, err := s.svc.DualRunDiff(r.Context(), req)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var payload analysis.DualRunDiffPayload
+	writeMerged(w, sub.Report, &payload, map[string]any{
+		"report_ref":  sub.ReportRef,
+		"report_hash": sub.ReportHash,
+	})
+}
+
+// getDualRunDiffReport 是按 `report_ref` 的只读回读（`?report_ref=analysis://...`）。
+//
+// 用查询参数而不是路径段：`report_ref` 自带 `://`，塞进路径会被 URL 编码成一段难读的
+// 转义串。回读时 `report_hash` 从已存报告体复算，不是另存的一份。
+func (s *Server) getDualRunDiffReport(w http.ResponseWriter, r *http.Request) {
+	ref := r.URL.Query().Get("report_ref")
+	if ref == "" {
+		writeInvalidParams(w, errors.New("report_ref is required"))
+		return
+	}
+	view, err := s.svc.GetDualRunDiffReport(r.Context(), ref)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"report_id":     view.Report.ReportID,
+		"run_id":        view.Report.RunID,
+		"analysis_type": view.Report.AnalysisType,
+		"status":        view.Report.Status,
+		"report":        json.RawMessage(view.Report.Body),
+		"report_ref":    view.ReportRef,
+		"report_hash":   view.ReportHash,
 	})
 }
 

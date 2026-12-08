@@ -138,6 +138,10 @@ const (
 	// 策略坐标；复核没有 run 概念）；chain + caliber 进 params_hash，items 进 input_hash。
 	TypeInvestmentValidation AnalysisType = "investment_validation"
 	TypeTechnicalValidation  AnalysisType = "technical_validation"
+	// TypeDualRunDiff 是双跑差异的内容寻址报告（V3.0 M3a T4 / 设计 §9.1 T4）。
+	// run_id 列放的是 `dual_run_id`；窗口 / 容差引用 / 生成元数据进 params_hash，
+	// 逐日规范化记录进 input_hash。
+	TypeDualRunDiff AnalysisType = "dual_run_diff"
 )
 
 // Report 是 analysis.reports 的一行。
