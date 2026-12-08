@@ -261,7 +261,7 @@ verified-by: 2026-12-01 v2.0 W3 `ANALYTICS-V2-W3-WFA-SUMMARY`（`I-V27.P5/P6` / 
   - **实施选择（设计节号 → 落地）**：§4.2 五维 → 直接用契约 `monitor.ActualVsExpected`，逐条 `Validate`（伪造 / 形状错拒，不纠正）；§5 canonical → 报告体存规范化后的快照原文（周期升序、维度内指标按 name 升序），保证同内容不产生第二个 `report_hash`；§6 三态 → 窗口 `coverage` 走 fail-closed 合并（任一 `unavailable` ⇒ `unavailable`），顶层结论复用双跑四值词表（`dualrun.Conclusion`），不新造第三套。TCA 复用 `BuildTCAReport`（`tca.go`）；漂移 / 归因本仓无实现 ⇒ 只收可寻址证据（`report_ref + report_hash`）与四类闭集（`dualrun.Attribution`）+ 既有 `AttributionPayload` 透传；缺输入一律 `unavailable` 带 reason、不带数值。
   - **未做 / 未验证**：未接 orchestration 的 `run_evidence`（T10）；真库腿未跑（本机无 `TEST_DATABASE_DSN`，`analysis.reports` 的 PG 落行未实测）；`-race` 未跑；报告消费方（bundle / 读面）未接。
 
-### ANA-V3-M3C-REVALIDATION-REPORT · 再验证证据报告 [P1] ⬜
+### ANA-V3-M3C-REVALIDATION-REPORT · 再验证证据报告 [P1] ✅ 2026-12-08
 
 - **① 目标**：新增再验证触发证据的内容寻址只读报告，供 strategy 生命周期与 orchestration 评估器引用（设计 §4.3、§9.3 T14）。
 - **② 上下文**：触发形状来自 `CT-V3-M3-LIFECYCLE-SHAPES`；触发事件由 `ORCH-V3-M3C-REVALIDATION` 产出；本仓只做报告，不做裁决。
@@ -269,6 +269,8 @@ verified-by: 2026-12-01 v2.0 W3 `ANALYTICS-V2-W3-WFA-SUMMARY`（`I-V27.P5/P6` / 
 - **④ 约束与非目标**：不判定是否退役、不自动迁移、不写 `strategy.*`。
 - **⑤ 验收**：同输入 hash 相等；报告可被 lifecycle / orchestration 引用；`go test ./internal/analysis/... -count=1` 绿。破坏验证 2 条（报告不可复算 / 结论被改写）。
 - **⑥ 边界**：报告在本仓；触发评估归 orchestration；状态迁移归 strategy。
+- **收口（2026-12-08，`7a15ee3`）**：`internal/analysis/revalidation_report.go` + 领域用例 + 两端点（`POST /api/analysis/revalidation`、`GET …/revalidation-report?report_ref=`）+ wire 用例；pin `v0.30.0` → `v0.31.0`（新增 `lifecycle` 窄例外，守卫白名单同步）。坐标：`report_ref = analysis://revalidation-reports/<report_id>`、`report_hash` = 报告体 canonical sha256（既有 `hashJSON`）；落既有 `analysis.reports`（`analysis_type=revalidation_trigger`），端点面 19 → 21 条。规范化 `(observed_at 升序, 八类冻结顺序, trigger_id 升序)`；`unavailable` 逐字段原样保留、不折算 `not_fired`、报告不派生退役结论。两条破坏验证（`unavailable` 折成 `not_fired` / 报告体删掉 `triggers`）在独立 worktree 真红、逐字节还原后复绿。**已知缺口**：`analysis.reports.analysis_type` 的 DDL CHECK 未扩 `revalidation_trigger`（零 DDL 约束，与 M3a `dual_run_diff` / M3b `actual_vs_expected` 同一笔），已登记 `docs/db-schema.md` §1，需独立 DDL 单；真库落行未验证（本机无 `ANALYTICS_TEST_DSN`）。
+  - **未做 / 未验证**：未接 orchestration 的 `run_evidence`（`kind=revalidation_trigger` 的入账在 orchestration T13）；真库腿未跑；`-race` 未跑；lifecycle / orchestration 消费 `report_ref + report_hash` 的联调未做。
 
 ## 三、跨仓指针（不在本仓，勿双写）
 
