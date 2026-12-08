@@ -280,7 +280,7 @@ verified-by: 2026-12-08 V3 M3 收口 Phase 0 `ANA-V3-M3-P0B-ANALYSIS-TYPE-CHECK`
 - **④ 约束与非目标**：不改 `model.go` 词表；不动 M3a/b/c 报告实现；不新增表。
 - **⑤ 验收**：`TestAnalysisTypeCheckCoversModelConstants`（进程内）绿；有 `ANALYTICS_TEST_DSN` 时 `TestPGAcceptsAllAnalysisTypes` 逐类落行绿；破坏验证（删 CHECK 中一个值）真红、还原后复绿；`go build/vet/gofmt` 干净。
 - **⑥ 边界**：只改 analytics DDL + 测试 + `docs/db-schema.md` §4。
-- **收口（2026-12-08）**：`internal/analysis/ddl.go` 末尾追加覆盖 13 值的 `reports_analysis_type_check`；新增 `internal/analysis/analysis_type_ddl_test.go`（进程内词表护栏 + 真库逐类落行腿）；`docs/db-schema.md` §4 同步。真库腿 / 破坏验证结果见本单 P0-D 实测。
+- **收口（2026-12-08）**：`internal/analysis/ddl.go` 末尾追加覆盖 13 值的 `reports_analysis_type_check`；新增 `internal/analysis/analysis_type_ddl_test.go`（进程内词表护栏 + 真库逐类落行腿）；`docs/db-schema.md` §4 同步。破坏验证已做（删 `revalidation_trigger` → `TestAnalysisTypeCheckCoversModelConstants` 红 → 还原复绿）。**真库腿本轮未跑**：无 `ANALYTICS_TEST_DSN`，`TestPGAcceptsAllAnalysisTypes` 按设计 SKIP，未计入通过；有 DSN 时按该用例逐类落行。
 
 ## 三、跨仓指针（不在本仓，勿双写）
 
