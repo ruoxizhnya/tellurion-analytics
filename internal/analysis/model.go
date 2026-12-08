@@ -151,6 +151,11 @@ const (
 	// orchestration `run_evidence` 的 `subject_kind='definition'` 同一主体）；
 	// 生成元数据进 params_hash，规范化触发原文进 input_hash。
 	TypeRevalidationTrigger AnalysisType = "revalidation_trigger"
+	// TypeModelEvaluation 是模型评估（扣费后增量 / 漂移 / 归因）的内容寻址报告
+	// （V3.0 M4 T5 / 设计 §7 存储表、§9、§10 T5）。run_id 列放的是 `definition_hash`
+	// （被评估的制品版本绑在该策略定义上，与 `run_evidence.subject_kind='definition'` 同主体）；
+	// 评估身份 / 窗口 / 生成元数据进 params_hash，五个章节与 OOS 指标进 input_hash。
+	TypeModelEvaluation AnalysisType = "model_evaluation"
 )
 
 // Report 是 analysis.reports 的一行。

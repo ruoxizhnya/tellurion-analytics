@@ -159,6 +159,7 @@ var contractsImportAllowlist = map[string]string{
 	contractsModulePath + "/dualrun":   "V3.0 M3a 的双跑纯形状包（DailyRecord / DiffConclusion / ExceedItem / Attribution）；owner = contracts（设计 §4.1 / §5 冻结），本仓只消费形状做内容寻址报告（ANA-V3-M3A-DIFF-REPORT，§6.4.1）",
 	contractsModulePath + "/monitor":   "V3.0 M3b 的五维纯形状包（ActualVsExpected / Dimension / MetricPair）；owner = contracts（设计 §4.2 / §5 冻结），本仓只消费形状做内容寻址报告（ANA-V3-M3B-FIVE-DIM-REPORT，§6.4.1）",
 	contractsModulePath + "/lifecycle": "V3.0 M3c 的再验证纯形状包（Trigger / Transition / 八态与八类触发）；owner = contracts（设计 §4.3 / §5 冻结），本仓只消费 `Trigger` 形状做内容寻址报告、不裁决状态迁移（ANA-V3-M3C-REVALIDATION-REPORT，§6.4.1）",
+	contractsModulePath + "/model":     "V3.0 M4 的模型纯形状包（ModelEvaluation 四值裁决 / OOS 指标 / 表示层指纹）；owner = contracts（设计 §5 / §6 冻结），本仓只消费 `ModelEvaluation` 与 `OOSMetric` 做扣费后增量报告（ANA-V3-M4-INCREMENT-REPORT，§6.4.1）",
 }
 
 // keysOf 返回白名单里的包路径（排序：报错文案稳定，便于比对）。

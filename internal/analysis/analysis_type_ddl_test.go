@@ -25,6 +25,8 @@ var allAnalysisTypeValues = []AnalysisType{
 	TypeDualRunDiff,
 	TypeActualVsExpected,
 	TypeRevalidationTrigger,
+	// V3.0 M4 T5：模型评估（扣费后增量 / 漂移 / 归因）报告类型。
+	TypeModelEvaluation,
 }
 
 // lastAnalysisTypeCheck 返回迁移语句里最后一条生效的 analysis_type ADD CONSTRAINT。

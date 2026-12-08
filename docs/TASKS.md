@@ -282,6 +282,29 @@ verified-by: 2026-12-08 V3 M3 收口 Phase 0 `ANA-V3-M3-P0B-ANALYSIS-TYPE-CHECK`
 - **⑥ 边界**：只改 analytics DDL + 测试 + `docs/db-schema.md` §4。
 - **收口（2026-12-08）**：`internal/analysis/ddl.go` 末尾追加覆盖 13 值的 `reports_analysis_type_check`；新增 `internal/analysis/analysis_type_ddl_test.go`（进程内词表护栏 + 真库逐类落行腿）；`docs/db-schema.md` §4 同步。破坏验证已做（删 `revalidation_trigger` → `TestAnalysisTypeCheckCoversModelConstants` 红 → 还原复绿）。**真库腿本轮未跑**：无 `ANALYTICS_TEST_DSN`，`TestPGAcceptsAllAnalysisTypes` 按设计 SKIP，未计入通过；有 DSN 时按该用例逐类落行。
 
+### ANA-V3-M4-INCREMENT-REPORT · 扣费后增量 / 漂移 / 归因内容寻址报告 [P1] ✅ 2026-12-08
+
+- **① 目标**：新增 `internal/analysis/model_evaluation_report.go`，把「相对基线的扣费后净增量 + core 的漂移坐标 + 归因覆盖」落成内容寻址只读报告，并把 `analysis_type` CHECK 扩到含 `model_evaluation`（设计 `tellurion-docs:docs/design/v3-0-m4-implementation-design.md` §2.1 / §5.4 / §7 / §9 / §10 T5 / §11 出口 1 与出口 3，裁决 D-3）。
+- **② 上下文**：契约 `github.com/ruoxizhnya/tellurion-contracts@v0.32.0` 的 `model` 包（`ModelEvaluation` 四值裁决 / `OOSMetric` / 表示层 `content_hash`）；既有内容寻址实现 `tca.go` / `attribution.go` / `batch_event_diff_report.go` / `actual_vs_expected_report.go` / `revalidation_report.go`；DDL 唯一真相 `internal/analysis/ddl.go` 的 `migrationStatements`。
+- **③ 要求**：① 扣费后净增量由本仓算（`(model.total_return − baseline.total_return) − cost_bps/10000`），两侧指标只渲染、漂移只承载 core 的 `report_ref + report_hash`；② 无归因 ⇒ `inconclusive`（不得 `passed`）；两侧指标读不到 ⇒ `unavailable` 且不带数值；③ `report_ref + report_hash` 可复算、同输入两次相同；④ `analysis_type` CHECK 扩到 14 值。
+- **④ 约束与非目标**：不重算 core 基线 / 实际指标（ADR-048）；不建第二套漂移 / 归因实现；不新增表、不写回上游；不裁决是否晋级（晋级入账归 orchestration T3）。
+- **⑤ 验收**：同输入 hash 相等；无归因 `inconclusive` 不得 `passed`；报告可被 T3/T2 按 ref 引用；CHECK 含 `model_evaluation`；破坏验证 2 条（无归因标 `passed` / 同输入 hash 不稳定）；`go build/vet/gofmt` 干净。
+- **⑥ 边界**：报告在本仓；指标计算归 core；评估入账归 orchestration；制品版本归 strategy。
+- **收口（2026-12-08）**：`internal/analysis/model_evaluation_report.go`（`BuildModelEvaluationReport` + `Service.ModelEvaluationReport` / `GetModelEvaluationReport` + `ModelEvaluationReportHash{,FromBody}` + `ModelEvaluationReportIDFromRef`）+ 领域用例 7 条 + 两端点（`POST /api/analysis/model-evaluation`、`GET …/model-evaluation-report?report_ref=`）+ wire 用例 3 条；pin `v0.31.0` → `v0.32.0`（新增 `model` 窄例外，守卫白名单与 `api-schema.md` §6.4.1 同步）；`analysis_type` CHECK 经一对 `DROP + ADD` 扩到 14 值（`ddl.go` 末尾，本单唯一 DDL 变更），端点面 21 → 23 条。
+  - **坐标与落库**：`report_ref = analysis://model-evaluation-reports/<report_id>`，`report_hash` = 报告体 canonical sha256（既有 `hashJSON`）；`run_id = definition_hash`；落既有 `analysis.reports`（`analysis_type=model_evaluation`）。
+  - **裁决派生（fail-closed 优先级）**：两侧指标读不到 ⇒ `unavailable`（清空数值与 OOS 指标）→ 缺成本口径 ⇒ `inconclusive` → 缺归因覆盖 ⇒ `inconclusive` → 缺 OOS 指标 ⇒ `inconclusive` → `net > 0` ⇒ `passed` → 否则 `failed`。增量按契约 canonical 量化到 ≤6 位小数（`quantizeIncrement`），裁决与报告 / 指纹看到的是同一个数。
+  - **未做 / 未验证**：未接 orchestration 的 `run_evidence(kind=model_evaluation)` 入账（T3）；未接 strategy T2 的制品版本引用；`-race` 未跑；**真库全量腿在非空库上红**（见下方 `ANA-MIGRATION-REPLAY-ORDER`，与本单无关的既有缺陷）；真库落行已在**空库**上实测通过（`TestPGAcceptsAllAnalysisTypes` + `analysis.reports` 行查询）。
+
+### ANA-MIGRATION-REPLAY-ORDER · DDL 链回放顺序缺陷（中间快照 CHECK 会拒）[P1] ⏸ 2026-12-08 登记
+
+- **① 目标**：让 `PG.Migrate` 在**非空库**上也能重放成功（现在只有空库首次迁移可过）。
+- **② 上下文**：`internal/analysis/ddl.go` 的 `migrationStatements` 无版本表、每次启动全量重放；历史上的 CHECK 扩值是「DROP + ADD（当时的全词表）」快照。M4 T5 施工时实测：库里已有 `batch_event_diff` 行后，重放到 M3 P0-B 的「七值 ADD」即 `check constraint ... is violated by some row`，与最终那条「十四值 ADD」无关。`TestPGMigrateIdempotent` / `TestG2MigrationReplayIsStable` 在空库绿、在含新类型行的库红。CI 每次起空库故不受影响，本地真库腿受影响。
+- **③ 要求**：中间快照语句改为 `ADD CONSTRAINT … NOT VALID`（由末条 `VALIDATE CONSTRAINT` 收敛），或把中间快照语句直接删掉只留终态；两种都保持「重新部署 / 重启可用」的语义。
+- **④ 约束与非目标**：不改 `model.go` 词表与报告实现；不动既有约束名；不与「扩 CHECK」类单同批混入（属 DDL 语义变更，需裁决）。
+- **⑤ 验收**：在含全部 14 类报告行的库上 `PG.Migrate` 连跑两次绿；`TestPGMigrateIdempotent` / `TestG2MigrationReplayIsStable` 在**非空库**上绿；破坏验证（把末条 `VALIDATE` 删掉）真红。
+- **⑥ 边界**：只改 `ddl.go` 的 CHECK 段落 + 对应真库用例 + `docs/db-schema.md` §1 / §4。
+- **重开条件**：下一次动 `analysis_type` 词表，或要求本地真库腿全绿时。
+
 ## 三、跨仓指针（不在本仓，勿双写）
 
 | 事项 | 去哪 |

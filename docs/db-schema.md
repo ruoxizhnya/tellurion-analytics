@@ -1,7 +1,7 @@
 ---
 status: active
-last-verified: 2026-12-06
-verified-by: 2026-12-06 V3.0 M0-01（LabelSpec owner 纵切）：§1 增 `analysis.label_specs`（不可变版本表，canonical TEXT + content_hash，只插不改）与 §1.1 写者 / 读者 / 生命周期；此前：2026-11-11（§4 core 迁移口径纠偏：本仓 DDL 唯一真相是 `internal/analysis/ddl.go`）；SVC-AN-G4（`docs/runbook.md` §6 把 §1.1 的报告体生命周期与 90 天保留期落成运维口径，数值不变）；SVC-AN-G2（写者 / 读者 / 生命周期成文 + benchmarks 处置 + 保留期 90 天；迁移重放与跨 schema 写护栏见 `internal/analysis/g2_replay_test.go` / `g2_schema_write_guard_test.go`）
+last-verified: 2026-12-08
+verified-by: 2026-12-08 V3.0 M4 T5（`ANA-V3-M4-INCREMENT-REPORT`）：§1 的 `analysis_type` CHECK 白名单扩到 **14 值**（加 `model_evaluation`；本单唯一 DDL 变更，`ALTER … DROP CONSTRAINT` + `ADD CONSTRAINT` 前滚一对），§4 记该次前滚；§1 末注登记同期发现的**迁移链回放缺陷**（中间快照语句在含更新类型行的库上拒，属独立 DDL 单）。此前：2026-12-06 V3.0 M0-01（LabelSpec owner 纵切）：§1 增 `analysis.label_specs`（不可变版本表，canonical TEXT + content_hash，只插不改）与 §1.1 写者 / 读者 / 生命周期；此前：2026-11-11（§4 core 迁移口径纠偏：本仓 DDL 唯一真相是 `internal/analysis/ddl.go`）；SVC-AN-G4（`docs/runbook.md` §6 把 §1.1 的报告体生命周期与 90 天保留期落成运维口径，数值不变）；SVC-AN-G2（写者 / 读者 / 生命周期成文 + benchmarks 处置 + 保留期 90 天；迁移重放与跨 schema 写护栏见 `internal/analysis/g2_replay_test.go` / `g2_schema_write_guard_test.go`）
 ---
 
 # DB Schema — tellurion-analytics
@@ -17,7 +17,7 @@ verified-by: 2026-12-06 V3.0 M0-01（LabelSpec owner 纵切）：§1 增 `analys
 
 | 表 | 主键 | 关键列与约束 | 现状 |
 |---|---|---|---|
-| `analysis.reports` | `report_id` | `run_id`、`analysis_type`（CHECK 七值；`walkforward` 于 2026-12-01 经前滚 `ALTER` 加入）、`status`（CHECK pending/running/completed/failed）、`metrics_version`、`params_hash CHAR(64)`、`input_hash CHAR(64)`、`seed BIGINT`（可空）、`body JSONB`、`error TEXT DEFAULT ''`、`created_at` / `updated_at`；UNIQUE `NULLS NOT DISTINCT (run_id, analysis_type, params_hash, input_hash, seed, metrics_version)`；**CHECK `(status='completed') = (body IS NOT NULL)`**、**CHECK `status<>'failed' OR error<>''`**；`BEFORE UPDATE` 触发器 `reports_completed_immutable` 拒绝改 completed 行（SQLSTATE 55000） | PG 已接线 |
+| `analysis.reports` | `report_id` | `run_id`、`analysis_type`（CHECK **十四值**：`metrics` / `benchmark` / `attribution` / `sensitivity` / `montecarlo` / `correlation` / `walkforward` / `batch_event_diff` / `investment_validation` / `technical_validation` / `dual_run_diff` / `actual_vs_expected` / `revalidation_trigger` / `model_evaluation`；逐次经前滚 `ALTER` 加值，2026-12-08 加最后一项）、`status`（CHECK pending/running/completed/failed）、`metrics_version`、`params_hash CHAR(64)`、`input_hash CHAR(64)`、`seed BIGINT`（可空）、`body JSONB`、`error TEXT DEFAULT ''`、`created_at` / `updated_at`；UNIQUE `NULLS NOT DISTINCT (run_id, analysis_type, params_hash, input_hash, seed, metrics_version)`；**CHECK `(status='completed') = (body IS NOT NULL)`**、**CHECK `status<>'failed' OR error<>''`**；`BEFORE UPDATE` 触发器 `reports_completed_immutable` 拒绝改 completed 行（SQLSTATE 55000） | PG 已接线 |
 | `analysis.benchmarks` | `(code, adjustment_basis, dataset_hash)` | `source TEXT DEFAULT ''`、`registered_at`；**只存引用，不存行情本体**（行情归 data）；新 `dataset_hash` = 新一行，不覆盖 | PG 已接线，但**写方法生产调用为零**（SVC-AN-G2 处置见 §1.1；K7 于 2026-11-10 随 ADR-0005 挂起） |
 | `analysis.sensitivity_runs` | `report_id` → `analysis.reports` | `run_id`、`grid JSONB NOT NULL`、`points JSONB`（逐点结果，可空直到有结果）、`parent_job_id TEXT NOT NULL DEFAULT ''`（X5b 父作业，2026-10-25 加，`ALTER … ADD COLUMN IF NOT EXISTS`） | PG 已接线（提交落行 + 逐点回填已实现） |
 | `analysis.mc_runs` | `report_id` → `analysis.reports` | **`seed BIGINT NOT NULL`**、`n INTEGER CHECK (n>0)`、`method`（CHECK bootstrap/shuffle）、`input_hash CHAR(64)`、`summary JSONB NOT NULL` | PG 已接线（写入已实现） |
@@ -49,12 +49,21 @@ verified-by: 2026-12-06 V3.0 M0-01（LabelSpec owner 纵切）：§1 增 `analys
 
 **只读输入**：回测结果（`run` / 内核输出）、基准行情（数据服务）、因子值（数据服务）。**本仓不写它们的表。**
 
-**已知缺口：`analysis_type` CHECK 与新增报告类型（2026-12-08 登记）**：`analysis.reports.analysis_type` 的 CHECK 目前只允许
-`metrics / benchmark / attribution / sensitivity / montecarlo / correlation / walkforward`（§4 的 DROP+ADD 那一对）。代码侧的报告类型
-已有六个新取值（`batch_event_diff`、`investment_validation`、`technical_validation`、`dual_run_diff`、`actual_vs_expected`、`revalidation_trigger`，分别随 V3.0 M2 T6a / T6b、M3a T4、M3b T9 与 M3c T14 引入），
-它们都按「落既有 `analysis.reports`、零 DDL」的口径落地，**尚未扩进 CHECK**——PG Store 落这些类型的行会被约束拒绝（`Memory` 与 wire / 领域用例不受影响）。
-扩 CHECK 是**独立的 DDL 单**（`ALTER … DROP CONSTRAINT` + `ADD CONSTRAINT`，同批改本文件与 `internal/analysis/ddl.go`），
-不塞进「零 DDL 的内容寻址报告」单里。
+**`analysis_type` CHECK 与新增报告类型（2026-12-08 结清，同日登记回放缺陷）**：2026-12-08 之前，`analysis.reports.analysis_type`
+的 CHECK 只允许 `metrics / benchmark / attribution / sensitivity / montecarlo / correlation / walkforward`，而代码侧已有新取值
+（`batch_event_diff` / `investment_validation` / `technical_validation` 随 V3.0 M2 T6a/T6b，`dual_run_diff` / `actual_vs_expected` 随 M3a T4/M3b T9，
+`revalidation_trigger` 随 M3c T14，`model_evaluation` 随 M4 T5）——这些行在 PG Store 会被约束拒绝。
+**现已全量补齐**：`internal/analysis/ddl.go` 尾部经三次前滚（M3 P0-B 七值 → 十三值、M4 T5 → 十四值）把 CHECK 收敛为
+`metrics` / `benchmark` / `attribution` / `sensitivity` / `montecarlo` / `correlation` / `walkforward` / `batch_event_diff` /
+`investment_validation` / `technical_validation` / `dual_run_diff` / `actual_vs_expected` / `revalidation_trigger` / `model_evaluation`，
+与 `internal/analysis/model.go` 的 `AnalysisType` 常量集逐值一致（进程内守卫 `TestAnalysisTypeCheckCoversModelConstants`）。
+
+> **已登记的迁移链缺陷（2026-12-08 M4 T5 施工中发现，未在本单修复）**：DDL 链没有版本表，**每次启动都从头重放全部语句**；
+> 而历史上的 CHECK 扩值写成「DROP + ADD（当时的全词表）」。一旦库里有**更新**类型的行（例如已有 `batch_event_diff` 行），
+> 重放到 M3 P0-B 那条「七值 ADD」就会 `is violated by some row` 而失败——即使最终那条「十四值 ADD」本来能通过。
+> 因此**空库首次迁移全绿**，**非空库二次迁移必红**（`TestPGMigrateIdempotent` / `TestG2MigrationReplayIsStable` 在空库上绿、
+> 在含新类型行的库上红）。修法需要动已合并的语句（改成 `ADD CONSTRAINT … NOT VALID` 由末条 `VALIDATE`，或把中间快照语句删掉），
+> 属**独立 DDL 单 + 裁决**，不与「扩 CHECK」同批混入。CI 每次起空库，故 CI 不受影响；本地真库腿受影响。
 
 > **目标键与写入语义见** `ARCHITECTURE.md` §9.5（M8 对表）。`analysis.reports` 以 `report_id` 为 PK、六元组唯一；`analysis.mc_runs.seed` NOT NULL；`analysis.benchmarks` 的 `adjustment_basis` 与 `dataset_hash` 进登记身份。本文件仍是 **DDL 唯一真相源**。
 
@@ -89,7 +98,10 @@ verified-by: 2026-12-06 V3.0 M0-01（LabelSpec owner 纵切）：§1 增 `analys
 - **CHECK 扩值只能 DROP + ADD**：PG 没有「给已有 CHECK 加一个取值」的语法。`analysis_type` 扩到七值（`walkforward`，2026-12-01，V-27.P3）就是一对
   `ALTER TABLE analysis.reports DROP CONSTRAINT IF EXISTS reports_analysis_type_check` +
   `ADD CONSTRAINT reports_analysis_type_check CHECK (...)`；约束名与 `CREATE TABLE` 内联 CHECK 时 PG 自动生成的名字一致，`DROP IF EXISTS` 让空库与老库都能跑。
-- **2026-12-08（V3 M3 收口 P0-B）**：再补 M2 的 `batch_event_diff` / `investment_validation` / `technical_validation` 与 M3 的 `dual_run_diff` / `actual_vs_expected` / `revalidation_trigger`，`reports_analysis_type_check` 现与 `internal/analysis/model.go` 的 13 个 `AnalysisType` 常量同源。护栏：`TestAnalysisTypeCheckCoversModelConstants`（进程内）+ `TestPGAcceptsAllAnalysisTypes`（真库落行，需 `ANALYTICS_TEST_DSN`）。
+- **2026-12-08（V3 M3 收口 P0-B）**：再补 M2 的 `batch_event_diff` / `investment_validation` / `technical_validation` 与 M3 的 `dual_run_diff` / `actual_vs_expected` / `revalidation_trigger`（十三值）。
+- **2026-12-08（V3 M4 T5，`ANA-V3-M4-INCREMENT-REPORT`）**：末尾再接一对 DROP + ADD，补 `model_evaluation`（模型评估的扣费后增量 / 漂移 / 归因报告），
+  `reports_analysis_type_check` 与 `internal/analysis/model.go` 的 **14 个** `AnalysisType` 常量同源。护栏同前（`TestAnalysisTypeCheckCoversModelConstants` + 真库 `TestPGAcceptsAllAnalysisTypes`）。
+  同批登记了**迁移链回放缺陷**（见 §1 末注）：中间快照语句在「库里已有更新类型行」时会拒，修复属独立 DDL 单。
 - 结构变更的同步义务：本文件 + `docs/ARCHITECTURE.md` 的「数据归属」节必须同一次提交里更新。
 
 ## 5. 待定

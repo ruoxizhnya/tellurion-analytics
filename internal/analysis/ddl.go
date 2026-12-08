@@ -137,6 +137,19 @@ var migrationStatements = []string{
 			('metrics','benchmark','attribution','sensitivity','montecarlo','correlation','walkforward',
 			 'batch_event_diff','investment_validation','technical_validation',
 			 'dual_run_diff','actual_vs_expected','revalidation_trigger'))`,
+
+	// V3.0 M4 T5（`ANA-V3-M4-INCREMENT-REPORT`）：`analysis_type` 扩 `model_evaluation`
+	// ——模型评估（扣费后增量 / 漂移 / 归因）内容寻址报告的报告类型（设计 §4.0 第 2 条：
+	// 该值在本单扩，不混进 M3 三值）。迁移只前滚：不改上方语句，新增 DROP+ADD 覆盖全词表。
+	// 护栏：`TestAnalysisTypeCheckCoversModelConstants`（进程内）+ `TestPGAcceptsAllAnalysisTypes`
+	// （真库逐类落行，需 `ANALYTICS_TEST_DSN`）。
+	`ALTER TABLE analysis.reports DROP CONSTRAINT IF EXISTS reports_analysis_type_check`,
+
+	`ALTER TABLE analysis.reports ADD CONSTRAINT reports_analysis_type_check
+		CHECK (analysis_type IN
+			('metrics','benchmark','attribution','sensitivity','montecarlo','correlation','walkforward',
+			 'batch_event_diff','investment_validation','technical_validation',
+			 'dual_run_diff','actual_vs_expected','revalidation_trigger','model_evaluation'))`,
 }
 
 // Migrations 返回迁移语句的副本（调用方不能改到内部数组）。

@@ -49,6 +49,10 @@ var analyticsPolicy = kithttp.MustNewPolicy(map[string]kithttp.Rule{
 	// 出口同档；只读回读按 `report_ref` 取同一份报告，读档 viewer。
 	"POST /api/analysis/revalidation":       {Roles: []string{"trader", "admin", "service"}},
 	"GET /api/analysis/revalidation-report": {Roles: []string{"viewer", "trader", "admin", "service"}},
+	// V3.0 M4 T5：模型评估（扣费后增量 / 漂移 / 归因）报告。写 = 落内容寻址报告
+	// （不改上游），与其它报告出口同档；只读回读按 `report_ref` 取同一份报告，读档 viewer。
+	"POST /api/analysis/model-evaluation":       {Roles: []string{"trader", "admin", "service"}},
+	"GET /api/analysis/model-evaluation-report": {Roles: []string{"viewer", "trader", "admin", "service"}},
 
 	"GET /api/analysis/reports/{id}":        {Roles: []string{"viewer", "trader", "admin", "service"}},
 	"GET /api/analysis/reports/{id}/export": {Roles: []string{"viewer", "trader", "admin", "service"}},

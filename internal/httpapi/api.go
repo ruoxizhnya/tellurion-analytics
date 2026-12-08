@@ -89,6 +89,10 @@ func (s *Server) routes() []routeSpec {
 		// 只列观测事实——`unavailable` 原样保留，报告不派生退役结论）。
 		{"POST /api/analysis/revalidation", s.revalidation},
 		{"GET /api/analysis/revalidation-report", s.getRevalidationReport},
+		// V3.0 M4 T5：扣费后增量 / 漂移 / 归因的内容寻址报告（消费契约 `model.ModelEvaluation`
+		// 的四值裁决；core 侧的基线 / 实际指标只渲染，漂移只承载 core 的 ref+hash）。
+		{"POST /api/analysis/model-evaluation", s.modelEvaluation},
+		{"GET /api/analysis/model-evaluation-report", s.getModelEvaluationReport},
 		{"GET /api/analysis/reports/{id}", s.getReport},
 		{"GET /api/analysis/reports/{id}/export", s.exportReport},
 		// V3.0 M0-01：LabelSpec owner 纵切（设计 §7.3）。内部面，不是对外分析端点。
@@ -501,6 +505,57 @@ func (s *Server) getRevalidationReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view, err := s.svc.GetRevalidationReport(r.Context(), ref)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"report_id":     view.Report.ReportID,
+		"run_id":        view.Report.RunID,
+		"analysis_type": view.Report.AnalysisType,
+		"status":        view.Report.Status,
+		"report":        json.RawMessage(view.Report.Body),
+		"report_ref":    view.ReportRef,
+		"report_hash":   view.ReportHash,
+	})
+}
+
+// modelEvaluation 是 V3.0 M4 T5 的模型评估（扣费后增量 / 漂移 / 归因）报告端点
+// （**同步、持久化**）。
+//
+// 请求 = 评估输入（`analysis.ModelEvaluationInput`，严格解码）；响应 = 公共信封 +
+// 报告体（两侧指标 / 成本 / 增量 / 漂移 / 归因章节 + 契约 `model.ModelEvaluation`
+// 四值裁决）+ 端点级 `report_ref` / `report_hash`。坐标不进报告体：`report_hash` 是
+// 报告体的指纹，写进体里就是自指。
+func (s *Server) modelEvaluation(w http.ResponseWriter, r *http.Request) {
+	var req analysis.ModelEvaluationInput
+	if err := decodeBody(w, r, &req); err != nil {
+		writeInvalidParams(w, err)
+		return
+	}
+	sub, err := s.svc.ModelEvaluationReport(r.Context(), req)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var payload analysis.ModelEvaluationPayload
+	writeMerged(w, sub.Report, &payload, map[string]any{
+		"report_ref":  sub.ReportRef,
+		"report_hash": sub.ReportHash,
+	})
+}
+
+// getModelEvaluationReport 是按 `report_ref` 的只读回读（`?report_ref=analysis://...`）。
+//
+// 用查询参数而不是路径段：`report_ref` 自带 `://`，塞进路径会被 URL 编码成一段难读的
+// 转义串。回读时 `report_hash` 从已存报告体复算，不是另存的一份。
+func (s *Server) getModelEvaluationReport(w http.ResponseWriter, r *http.Request) {
+	ref := r.URL.Query().Get("report_ref")
+	if ref == "" {
+		writeInvalidParams(w, errors.New("report_ref is required"))
+		return
+	}
+	view, err := s.svc.GetModelEvaluationReport(r.Context(), ref)
 	if err != nil {
 		writeError(w, err)
 		return
