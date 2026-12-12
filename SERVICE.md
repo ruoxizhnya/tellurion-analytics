@@ -7,6 +7,7 @@ owner: ruoxizhnya
 impact: none
 
 requires:
+  - tellurion-contracts
   - tellurion-kit
 required-by: []
 calls:
@@ -26,8 +27,8 @@ truth:
   tasks: docs/TASKS.md
 
 status: evergreen
-last-verified: 2026-11-11
-verified-by: 2026-11-11 实读 README / AGENTS / ARCHITECTURE / api-schema / db-schema / dataflow / runbook / go.mod / deploy/compose.yaml，并在 core 全仓搜索确认无 ANALYTICS_URL 出边；端口、端点数量、表数量未写入
+last-verified: 2026-12-12
+verified-by: 2026-12-12 按工作区 go.mod 复核 requires（补入 tellurion-contracts）并按 ADR-039 回填指标权威口径；其余字段沿用 2026-11-11 实读；端口、端点数量、表数量未写入
 ---
 
 # 服务卡：tellurion-analytics
@@ -88,10 +89,10 @@ verified-by: 2026-11-11 实读 README / AGENTS / ARCHITECTURE / api-schema / db-
 | 维度 | 归属 | 真相源 |
 |---|---|---|
 | DB schema | `analysis` 的唯一写者与 DDL | `docs/db-schema.md` |
-| 跨仓 DTO / 契约 | 本仓 DTO owner 在本仓（裁决 ③）；不 import contracts，也未引入 | `docs/api-schema.md` §6.4 |
+| 跨仓 DTO / 契约 | 分析 DTO 的 owner 仍在本仓（裁决 ③）；`evidence` / `research` / `dualrun` / `monitor` / `lifecycle` / `model` 这几处窄例外的纯形状由 contracts 定义，本仓只消费 | `docs/api-schema.md` §6.4、contracts `docs/API.md` |
 | 对外 HTTP | 分析计算 + 结果读取 | `docs/api-schema.md` |
 
-> **未裁事项**：core `pkg/backtest/metrics` 与本仓指标实现是两份公式；「core 运行时权威 + analytics 只读参考」这一口径**尚未写成 ADR 条款**，见 `tellurion-docs:docs/design/ddd-boundary-review-2026-11-11.md` C4/D4。本卡不替它拍板。
+> **已裁（2026-11-11，ADR-039）**：core `pkg/backtest/metrics` 与本仓指标实现是两份公式；**core 是运行时权威、本仓是只读参考实现**，收敛触发条件写在 ADR-039 条款里。见 `tellurion-docs:docs/adr/adr-039-metric-authority-and-dual-implementation.md`。
 
 ## 6. 坏了怎么办
 
